@@ -4,7 +4,7 @@ A lead-tracking and broker-performance CRM built from the 100-lead sample file f
 
 **Live demo:** _add your deployed URL here_
 
-Built with React, TypeScript and Vite, using Claude Code as the agentic coding tool.
+Built with React, TypeScript and Vite, using Claude (Anthropic) as the agentic coding tool.
 
 ## What it does
 
