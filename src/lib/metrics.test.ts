@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import seed from '../data/leads.json';
+import type { Lead } from '../types';
+import { brokerStats, daysBetween, funnel, isStale, monthly, summarise } from './metrics';
+
+const leads = seed as Lead[];
+const today = new Date(2026, 11, 14); // 14 Dec 2026
+
+const lead = (over: Partial<Lead>): Lead => ({ ...leads[0], ...over });
+
+describe('summarise', () => {
+  const s = summarise(leads, today);
+
+  it('counts every lead once across the four stages', () => {
+    expect(s.total).toBe(100);
+    expect(Object.values(s.byStage).reduce((a, b) => a + b, 0)).toBe(100);
+    expect(s.byStage).toEqual({ Cold: 31, 'Outbound Sent': 28, 'Quote Sent': 16, Signed: 25 });
+  });
+
+  it('separates bound premium (signed) from open pipeline (quoted)', () => {
+    const signed = leads.filter((l) => l.status === 'Signed').reduce((a, l) => a + (l.premium ?? 0), 0);
+    const quoted = leads.filter((l) => l.status === 'Quote Sent').reduce((a, l) => a + (l.premium ?? 0), 0);
+    expect(s.boundPremium).toBeCloseTo(signed);
+    expect(s.openPipeline).toBeCloseTo(quoted);
+  });
+
+  it('computes conversion and quote win rates', () => {
+    expect(s.conversionRate).toBeCloseTo(0.25);
+    expect(s.quoteWinRate).toBeCloseTo(25 / 41);
+  });
+
+  it('handles an empty list without dividing by zero', () => {
+    const e = summarise([], today);
+    expect(e.conversionRate).toBe(0);
+    expect(e.quoteWinRate).toBeNull();
+    expect(e.avgDaysToSign).toBeNull();
+  });
+});
+
+describe('stale leads', () => {
+  it('flags an open quote after 14 days but never a signed lead', () => {
+    expect(isStale(lead({ status: 'Quote Sent', statusChangedDate: '2026-11-29' }), today)).toBe(true);
+    expect(isStale(lead({ status: 'Quote Sent', statusChangedDate: '2026-12-01' }), today)).toBe(false);
+    expect(isStale(lead({ status: 'Signed', statusChangedDate: '2026-01-01' }), today)).toBe(false);
+  });
+});
+
+describe('funnel', () => {
+  it('treats later stages as having passed earlier ones', () => {
+    const f = funnel(leads);
+    expect(f.map((r) => r.reached)).toEqual([100, 69, 41, 25]);
+    expect(f[0].fromPrevious).toBeNull();
+    expect(f[3].fromPrevious).toBeCloseTo(25 / 41);
+  });
+});
+
+describe('brokerStats', () => {
+  it('covers all six brokers and every lead', () => {
+    const b = brokerStats(leads, today);
+    expect(b).toHaveLength(6);
+    expect(b.reduce((a, r) => a + r.total, 0)).toBe(100);
+  });
+});
+
+describe('monthly', () => {
+  it('adds up to the totals', () => {
+    const m = monthly(leads);
+    expect(m.reduce((a, r) => a + r.created, 0)).toBe(100);
+    expect(m.reduce((a, r) => a + r.signed, 0)).toBe(25);
+  });
+});
+
+describe('daysBetween', () => {
+  it('is timezone-safe and never negative', () => {
+    expect(daysBetween('2026-01-01', '2026-01-31')).toBe(30);
+    expect(daysBetween('2026-02-01', '2026-01-01')).toBe(0);
+  });
+});
