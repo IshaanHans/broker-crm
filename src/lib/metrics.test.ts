@@ -63,6 +63,25 @@ describe('brokerStats', () => {
 });
 
 describe('monthly', () => {
+  it('fills months with no data with zeros', () => {
+    const jan = { ...leads[0], createdDate: '2026-01-10', signedDate: null, status: 'Cold' as const };
+    const apr = { ...leads[0], createdDate: '2026-04-02', signedDate: null, status: 'Cold' as const };
+    const m = monthly([apr, jan]);
+    expect(m.map((r) => r.month)).toEqual(['2026-01', '2026-02', '2026-03', '2026-04']);
+    expect(m.map((r) => r.created)).toEqual([1, 0, 0, 1]);
+    expect(m.map((r) => r.signed)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('crosses a year boundary', () => {
+    const nov = { ...leads[0], createdDate: '2025-11-30', signedDate: null, status: 'Cold' as const };
+    const feb = { ...leads[0], createdDate: '2026-02-01', signedDate: null, status: 'Cold' as const };
+    expect(monthly([nov, feb]).map((r) => r.month)).toEqual(['2025-11', '2025-12', '2026-01', '2026-02']);
+  });
+
+  it('returns nothing for no leads', () => {
+    expect(monthly([])).toEqual([]);
+  });
+
   it('adds up to the totals', () => {
     const m = monthly(leads);
     expect(m.reduce((a, r) => a + r.created, 0)).toBe(100);

@@ -102,14 +102,34 @@ export function brokerStats(leads: Lead[], today: Date): BrokerStats[] {
     .sort((a, b) => b.boundPremium - a.boundPremium);
 }
 
-/** Leads created and signed per calendar month, oldest first. */
+/** Every YYYY-MM from `first` to `last` inclusive. */
+function monthRange(first: string, last: string): string[] {
+  const out: string[] = [];
+  let [y, m] = first.split('-').map(Number);
+  const [ly, lm] = last.split('-').map(Number);
+  while (y < ly || (y === ly && m <= lm)) {
+    out.push(`${y}-${String(m).padStart(2, '0')}`);
+    if (++m > 12) {
+      m = 1;
+      y++;
+    }
+  }
+  return out;
+}
+
+/**
+ * Leads created and signed per calendar month, oldest first.
+ * Includes every month from the first to the last in the data, with zeros for empty months.
+ */
 export function monthly(leads: Lead[]) {
-  const keys = new Set<string>();
+  const keys: string[] = [];
   leads.forEach((l) => {
-    keys.add(l.createdDate.slice(0, 7));
-    if (l.signedDate) keys.add(l.signedDate.slice(0, 7));
+    keys.push(l.createdDate.slice(0, 7));
+    if (l.signedDate) keys.push(l.signedDate.slice(0, 7));
   });
-  return [...keys].sort().map((month) => {
+  if (!keys.length) return [];
+  keys.sort();
+  return monthRange(keys[0], keys[keys.length - 1]).map((month) => {
     const signed = leads.filter((l) => l.status === 'Signed' && l.signedDate?.startsWith(month));
     return {
       month,

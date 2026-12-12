@@ -10,7 +10,12 @@ export function Dashboard() {
   const { visibleLeads: leads, leads: allLeads, viewer, brokers, today } = useStore();
   const { openLead } = useLeadActions();
   const s = summarise(leads, today);
-  const f = funnel(leads);
+  // Bars narrower than this can't fit the "X here now" label, so it goes beside the bar instead.
+  const LABEL_INSIDE_MIN_WIDTH = 35;
+  const f = funnel(leads).map((row) => {
+    const width = s.total ? Math.max(4, (row.reached / s.total) * 100) : 0;
+    return { ...row, width, labelInside: width >= LABEL_INSIDE_MIN_WIDTH };
+  });
   const months = monthly(leads);
   const team = brokerStats(allLeads, today);
   const byType = groupSigned(leads.filter((l) => l.status === 'Signed'), 'insuranceType');
@@ -58,13 +63,16 @@ export function Dashboard() {
                     {row.fromPrevious != null && <span className="ml-2 text-xs">{pct(row.fromPrevious)} of previous</span>}
                   </span>
                 </div>
-                <div className="h-7 overflow-hidden rounded-md bg-canvas">
+                <div className="flex h-7 items-center overflow-hidden rounded-md bg-canvas">
                   <div
-                    className="flex h-full items-center rounded-md px-2 text-xs font-medium text-white transition-all group-hover:brightness-110"
-                    style={{ width: `${s.total ? Math.max(4, (row.reached / s.total) * 100) : 0}%`, background: STAGE_STYLE[row.stage].bar }}
+                    className="flex h-full shrink-0 items-center rounded-md px-2 text-xs font-medium text-white transition-all group-hover:brightness-110"
+                    style={{ width: `${row.width}%`, background: STAGE_STYLE[row.stage].bar }}
                   >
-                    {row.current > 0 && <span className="whitespace-nowrap">{row.current} here now</span>}
+                    {row.current > 0 && row.labelInside && <span className="whitespace-nowrap">{row.current} here now</span>}
                   </div>
+                  {row.current > 0 && !row.labelInside && (
+                    <span className="whitespace-nowrap px-2 text-xs font-medium text-ink">{row.current} here now</span>
+                  )}
                 </div>
               </button>
             ))}
@@ -193,7 +201,7 @@ export function Dashboard() {
                   <div className="h-2 overflow-hidden rounded-full bg-canvas">
                     <div className="h-full rounded-full bg-brand" style={{ width: `${(t.premium / maxType) * 100}%` }} />
                   </div>
-                  <p className="mt-1 text-xs text-muted">{t.signed} policies · avg {money(t.premium / t.signed)}</p>
+                  <p className="mt-1 text-xs text-muted">{t.signed} {t.signed === 1 ? 'policy' : 'policies'} · avg {money(t.premium / t.signed)}</p>
                 </li>
               ))}
             </ul>

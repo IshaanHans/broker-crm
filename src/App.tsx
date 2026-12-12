@@ -109,11 +109,14 @@ function Shell() {
           {viewer === 'all' ? <span className="text-xs text-muted">Management</span> : <BrokerAvatar name={viewer} brokers={brokers} size="sm" />}
         </header>
         {viewer !== 'all' && (
-          <div className="flex items-center justify-between gap-3 bg-brand-50 px-4 py-2 text-sm text-brand lg:px-8">
-            <span className="flex items-center gap-2">
-              <BrokerAvatar name={viewer} brokers={brokers} size="sm" /> Showing only <strong>{viewer}</strong>&rsquo;s leads
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-brand-50 px-4 py-2 text-sm text-brand lg:px-8">
+            <span className="flex min-w-0 items-center gap-2">
+              <BrokerAvatar name={viewer} brokers={brokers} size="sm" />
+              <span>
+                Showing only <strong>{viewer}</strong>&rsquo;s leads
+              </span>
             </span>
-            <button className="font-medium hover:underline" onClick={() => dispatch({ type: 'viewer', viewer: 'all' })}>
+            <button className="whitespace-nowrap font-medium hover:underline" onClick={() => dispatch({ type: 'viewer', viewer: 'all' })}>
               Back to management view
             </button>
           </div>
