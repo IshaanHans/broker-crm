@@ -24,6 +24,7 @@ export function Leads({ route }: { route: Route }) {
     broker: p.get('broker') ?? '',
     state: p.get('state') ?? '',
     industry: p.get('industry') ?? '',
+    insurance: p.get('insurance') ?? '',
     followup: p.get('followup') === '1',
   };
   const setFilter = (key: string, value: string) => {
@@ -50,6 +51,7 @@ export function Leads({ route }: { route: Route }) {
         (!filters.broker || l.broker === filters.broker) &&
         (!filters.state || l.state === filters.state) &&
         (!filters.industry || l.industry === filters.industry) &&
+        (!filters.insurance || l.insuranceType === filters.insurance) &&
         (!filters.followup || isStale(l, today)) &&
         (!q || [l.clientName, l.contactName, l.contactEmail, l.id, l.city].some((v) => v.toLowerCase().includes(q))),
     );
@@ -60,9 +62,9 @@ export function Leads({ route }: { route: Route }) {
       const vb = value(b);
       return (va < vb ? -1 : va > vb ? 1 : 0) * sort.dir;
     });
-  }, [visibleLeads, query, filters.stage, filters.broker, filters.state, filters.industry, filters.followup, sort, today]);
+  }, [visibleLeads, query, filters.stage, filters.broker, filters.state, filters.industry, filters.insurance, filters.followup, sort, today]);
 
-  const activeFilters = [filters.stage, filters.broker, filters.state, filters.industry, filters.followup ? '1' : ''].filter(Boolean).length;
+  const activeFilters = [filters.stage, filters.broker, filters.state, filters.industry, filters.insurance, filters.followup ? '1' : ''].filter(Boolean).length;
   const totalPremium = rows.filter((l) => l.status === 'Signed').reduce((s, l) => s + (l.premium ?? 0), 0);
 
   const header = (key: SortKey, label: string, align: 'left' | 'right' = 'left') => (
@@ -103,6 +105,7 @@ export function Leads({ route }: { route: Route }) {
         {viewer === 'all' && <FilterSelect label="Broker" value={filters.broker} onChange={(v) => setFilter('broker', v)} options={brokers} />}
         <FilterSelect label="State" value={filters.state} onChange={(v) => setFilter('state', v)} options={options.states} />
         <FilterSelect label="Industry" value={filters.industry} onChange={(v) => setFilter('industry', v)} options={options.industries} />
+        <FilterSelect label="Insurance type" value={filters.insurance} onChange={(v) => setFilter('insurance', v)} options={[...INSURANCE_TYPES]} />
         <button
           className={`btn ${filters.followup ? 'border border-alert/30 bg-alert-50 text-alert' : 'btn-ghost'}`}
           onClick={() => setFilter('followup', filters.followup ? '' : '1')}
