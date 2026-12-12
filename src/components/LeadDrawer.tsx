@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { STAGES, type Lead } from '../types';
 import { dateLabel, money } from '../lib/format';
 import { STALE_AFTER_DAYS, daysInStage, isStale } from '../lib/metrics';
+import { REVENUE_BANDS, summariseLead, type ClientSummary, type CoverSuggestion, type SummaryFlag } from '../lib/summary';
 import { useLeadActions } from './LeadActions';
 import { BrokerAvatar, Icon, STAGE_STYLE, StageBadge } from './ui';
 
@@ -79,6 +80,8 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
         </header>
 
         <div className="space-y-6 px-6 py-5">
+          <ClientSummaryCard summary={summariseLead(lead, today)} />
+
           <div className={`flex gap-3 rounded-lg p-3 text-sm ${stale ? 'bg-alert-50 text-alert' : 'bg-brand-50 text-brand'}`}>
             <Icon name={stale ? 'alert' : 'arrow'} className="mt-0.5 size-4 shrink-0" />
             <div>
@@ -181,6 +184,58 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
         </div>
       </aside>
     </div>
+  );
+}
+
+const COVER_CHIP: Record<CoverSuggestion['status'], { className: string; suffix: string }> = {
+  held: { className: 'border-signed/30 bg-signed-50 text-signed', suffix: 'Held' },
+  quoted: { className: 'border-quote/30 bg-quote-50 text-quote', suffix: 'Quoted' },
+  suggested: { className: 'border-line bg-canvas text-muted', suffix: 'Suggested' },
+};
+
+const FLAG_STYLE: Record<SummaryFlag['tone'], { className: string; icon: string }> = {
+  alert: { className: 'text-alert', icon: 'alert' },
+  positive: { className: 'text-signed', icon: 'arrow' },
+  info: { className: 'text-brand', icon: 'arrow' },
+};
+
+function ClientSummaryCard({ summary }: { summary: ClientSummary }) {
+  const band = REVENUE_BANDS.find((b) => b.band === summary.revenueBand)!;
+  return (
+    <section className="rounded-lg border border-line p-4" aria-label="Client summary">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="eyebrow">Client summary</h3>
+        <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand">
+          {summary.revenueBand} revenue · {band.label}
+        </span>
+      </div>
+
+      <p className="mt-2 text-sm text-ink">{summary.text}</p>
+
+      <div className="mt-3">
+        <p className="text-xs text-muted">Covers for this industry</p>
+        <ul className="mt-1 flex flex-wrap gap-1.5">
+          {summary.covers.map((c) => (
+            <li key={c.cover} className={`rounded-full border px-2 py-0.5 text-xs font-medium ${COVER_CHIP[c.status].className}`}>
+              {c.cover} <span className="opacity-75">· {COVER_CHIP[c.status].suffix}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <ul className="mt-3 space-y-1">
+        {summary.flags.map((f) => (
+          <li key={f.text} className={`flex items-start gap-2 text-sm font-medium ${FLAG_STYLE[f.tone].className}`}>
+            <Icon name={FLAG_STYLE[f.tone].icon} className="mt-0.5 size-4 shrink-0" />
+            {f.text}
+          </li>
+        ))}
+      </ul>
+
+      <p className="mt-3 border-t border-line pt-2 text-xs text-muted">
+        Generated from lead data with rules. In production this would use the Claude API.
+      </p>
+    </section>
   );
 }
 

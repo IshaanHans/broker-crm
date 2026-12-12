@@ -32,6 +32,10 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 - **Lead detail drawer**: contact details (click to email or call), business and policy details, a stage stepper, a suggested next step, broker reassignment, and notes with an activity log.
 - **New lead** form and **Export CSV** of the current filtered view.
 
+### Client summary
+- At the top of every lead's drawer: a two-sentence summary of the client and where the lead stands, the revenue band (Micro under $250k, Small $250k–$2M, Medium $2M–$10M, Large $10M+), the covers that suit the industry (marked as held, quoted or suggested), and up to three flags such as "Quote at risk", "High-value prospect" or "Cross-sell".
+- It is **rule-based**, built from the lead's own fields in `src/lib/summary.ts`, and labelled that way in the app. No AI or API calls are made.
+
 ### Brokers
 - A card per broker, ranked by bound premium: stage mix, conversion versus the team average, open quotes, average premium, days to sign, quote win rate and follow-ups.
 - Jump to a broker's leads, or switch into their view.
@@ -61,6 +65,8 @@ src/
   store.tsx              State (useReducer), actions and localStorage persistence
   lib/metrics.ts         Pure functions for every KPI, funnel and broker stat
   lib/metrics.test.ts    Vitest tests for the metrics
+  lib/summary.ts         Rule-based client summary for the lead drawer
+  lib/summary.test.ts    Vitest tests for the client summary
   components/            Lead drawer, stage-change dialog, shared UI
   views/                 Dashboard, Pipeline, Leads, Brokers
 ```
@@ -85,5 +91,7 @@ npm run build    # production build in dist/
 ## What I'd build next
 
 - A backend (Node.js, tRPC and Drizzle on Postgres) with Microsoft 365 sign-in and role-based access, so brokers only see their own book.
-- **AI broker tools:** a client summary and suggested next step generated from the lead's details and notes, and a first-draft quote email, using the Claude API server-side.
+- **AI broker tools:** a client summary and suggested next step generated from the lead's details and notes, and a first-draft quote email, using the Claude API.
+  - **Why the demo's summary is rule-based:** the demo is a static site with no server. Calling the Claude API from the browser would expose the API key to anyone who opens the developer tools, so the demo uses rules instead and says so.
+  - **Production approach:** a server-side tRPC endpoint hosted on Azure calls the Claude API. The key lives in a secret store such as Azure Key Vault and never reaches the browser. Only the fields the summary needs are sent (industry, size, stage, dates, cover, premium and notes, not contact details). The output is checked before brokers see it: it must parse into the expected shape, and any figures it quotes must match the lead's data. If the check fails, the app falls back to the rule-based summary.
 - Renewal tracking for signed policies, and a "Lost" stage so dead quotes stop counting as open pipeline.
