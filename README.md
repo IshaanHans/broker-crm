@@ -78,7 +78,7 @@ Metrics are pure functions kept separate from the UI, so they are easy to test a
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # metric tests
+npm test         # all tests (metrics and client summary)
 npm run build    # production build in dist/
 ```
 
@@ -93,5 +93,10 @@ npm run build    # production build in dist/
 - A backend (Node.js, tRPC and Drizzle on Postgres) with Microsoft 365 sign-in and role-based access, so brokers only see their own book.
 - **AI broker tools:** a client summary and suggested next step generated from the lead's details and notes, and a first-draft quote email, using the Claude API.
   - **Why the demo's summary is rule-based:** the demo is a static site with no server. Calling the Claude API from the browser would expose the API key to anyone who opens the developer tools, so the demo uses rules instead and says so.
-  - **Production approach:** a server-side tRPC endpoint hosted on Azure calls the Claude API. The key lives in a secret store such as Azure Key Vault and never reaches the browser. Only the fields the summary needs are sent (industry, size, stage, dates, cover, premium and notes, not contact details). The output is checked before brokers see it: it must parse into the expected shape, and any figures it quotes must match the lead's data. If the check fails, the app falls back to the rule-based summary.
+  - **Production approach:** a server-side tRPC endpoint hosted on Azure calls the Claude API.
+    - **API key:** kept in a secret store such as Azure Key Vault, never in the browser or the code.
+    - **Access:** the browser sends only the lead ID. The server loads the lead itself and checks the signed-in broker is allowed to see it, so changing the ID can't expose another broker's client.
+    - **Minimal data:** only the fields the summary needs are sent (industry, size, stage, dates, cover, premium and notes). Names, emails, phone numbers and addresses are not sent, and personal details are removed from notes first.
+    - **Output checks:** the response must match the expected structure, and any figures it quotes must match the lead's data. If a check fails, the app falls back to the rule-based summary.
+    - **Privacy:** check the API provider's data retention and processing location, and the Australian Privacy Act rules on sending personal information overseas, before going live.
 - Renewal tracking for signed policies, and a "Lost" stage so dead quotes stop counting as open pipeline.
