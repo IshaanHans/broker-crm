@@ -17,6 +17,9 @@ export function Dashboard() {
     return { ...row, width, labelInside: width >= LABEL_INSIDE_MIN_WIDTH };
   });
   const months = monthly(leads);
+  const firstYear = months[0]?.month.slice(0, 4);
+  const lastYear = months[months.length - 1]?.month.slice(0, 4);
+  const monthsSub = !firstYear ? 'By month' : firstYear === lastYear ? `By month, ${firstYear}` : `By month, ${firstYear}–${lastYear}`;
   const team = brokerStats(allLeads, today);
   const byType = groupSigned(leads.filter((l) => l.status === 'Signed'), 'insuranceType');
   const byIndustry = groupSigned(leads, 'industry').slice(0, 6);
@@ -79,7 +82,7 @@ export function Dashboard() {
           </div>
         </Panel>
 
-        <Panel title="Leads created vs signed" className="lg:col-span-3" action={<span className="text-xs text-muted">By month, 2026</span>}>
+        <Panel title="Leads created vs signed" className="lg:col-span-3" action={<span className="text-xs text-muted">{monthsSub}</span>}>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={months} barGap={2} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
