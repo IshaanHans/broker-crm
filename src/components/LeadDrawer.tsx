@@ -194,7 +194,6 @@ const COVER_CHIP: Record<CoverSuggestion['status'], { className: string; suffix:
 };
 
 const FLAG_STYLE: Record<SummaryFlag['tone'], { className: string; icon: string }> = {
-  alert: { className: 'text-alert', icon: 'alert' },
   positive: { className: 'text-signed', icon: 'arrow' },
   info: { className: 'text-brand', icon: 'arrow' },
 };

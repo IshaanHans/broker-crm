@@ -18,7 +18,7 @@ export interface CoverSuggestion {
 }
 
 export interface SummaryFlag {
-  tone: 'alert' | 'positive' | 'info';
+  tone: 'positive' | 'info';
   text: string;
 }
 
@@ -118,18 +118,10 @@ function statusSentence(lead: Lead, days: number, today: Date): string {
 }
 
 function flagsFor(lead: Lead, band: RevenueBand, covers: CoverSuggestion[], days: number): SummaryFlag[] {
+  // Overdue follow-ups are not flagged here: the drawer's "Next step" box already warns about them.
   const flags: SummaryFlag[] = [];
 
-  // 1. Follow-up risk, using the same stage limits as "Needs follow-up".
-  if (lead.status === 'Quote Sent' && days > STALE_AFTER_DAYS['Quote Sent']) {
-    flags.push({ tone: 'alert', text: `Quote at risk: ${plural(days, 'day', 'days')} with no decision` });
-  } else if (lead.status === 'Outbound Sent' && days > STALE_AFTER_DAYS['Outbound Sent']) {
-    flags.push({ tone: 'alert', text: `Follow-up overdue: ${plural(days, 'day', 'days')} since outreach` });
-  } else if (lead.status === 'Cold' && days > STALE_AFTER_DAYS.Cold) {
-    flags.push({ tone: 'alert', text: `Not contacted: ${plural(days, 'day', 'days')} since the lead came in` });
-  }
-
-  // 2. Value.
+  // 1. Value.
   if (band === 'Medium' || band === 'Large') {
     flags.push({
       tone: 'positive',
@@ -137,21 +129,22 @@ function flagsFor(lead: Lead, band: RevenueBand, covers: CoverSuggestion[], days
     });
   }
 
-  // 3. Cross-sell to existing clients.
+  // 2. Cross-sell to existing clients.
   if (lead.status === 'Signed') {
     const missing = covers.filter((c) => c.status === 'suggested').map((c) => c.cover);
     if (missing.length) flags.push({ tone: 'info', text: `Cross-sell: no ${missing.join(' or ')} yet` });
   }
 
-  // Always give the broker at least one line.
+  // Always give the broker at least one line. Overdue leads get a neutral line, never "on track".
   if (!flags.length) {
-    const fallback: Record<Lead['status'], string> = {
-      Cold: 'New lead: ready for first contact',
-      'Outbound Sent': `On track: outreach sent ${ago(days)}`,
-      'Quote Sent': `Quote open: within the ${STALE_AFTER_DAYS['Quote Sent']}-day follow-up window`,
+    const overdue = lead.status !== 'Signed' && days > STALE_AFTER_DAYS[lead.status];
+    const text = {
+      Cold: overdue ? 'No contact made yet' : 'New lead: ready for first contact',
+      'Outbound Sent': overdue ? 'Awaiting a reply to outreach' : `On track: outreach sent ${ago(days)}`,
+      'Quote Sent': overdue ? "Quote open: awaiting the client's decision" : `Quote open: within the ${STALE_AFTER_DAYS['Quote Sent']}-day follow-up window`,
       Signed: 'Covered for the typical risks in this industry',
-    };
-    flags.push({ tone: 'info', text: fallback[lead.status] });
+    }[lead.status];
+    flags.push({ tone: 'info', text });
   }
 
   return flags.slice(0, 3);

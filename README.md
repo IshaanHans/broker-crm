@@ -33,7 +33,7 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 - **New lead** form and **Export CSV** of the current filtered view.
 
 ### Client summary
-- At the top of every lead's drawer: a two-sentence summary of the client and where the lead stands, the revenue band (Micro under $250k, Small $250k–$2M, Medium $2M–$10M, Large $10M+), the covers that suit the industry (marked as held, quoted or suggested), and up to three flags such as "Quote at risk", "High-value prospect" or "Cross-sell".
+- At the top of every lead's drawer: a two-sentence summary of the client and where the lead stands, the revenue band (Micro under $250k, Small $250k–$2M, Medium $2M–$10M, Large $10M+), the covers that suit the industry (marked as held, quoted or suggested), and short flags such as "High-value prospect" or "Cross-sell". Overdue follow-ups are left to the drawer's "Next step" box, so the warning isn't shown twice.
 - It is **rule-based**, built from the lead's own fields in `src/lib/summary.ts`, and labelled that way in the app. No AI or API calls are made.
 
 ### Brokers

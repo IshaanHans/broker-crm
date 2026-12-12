@@ -48,14 +48,16 @@ describe('summariseLead', () => {
       { cover: 'Public & Products Liability', status: 'quoted' },
       { cover: 'General Property', status: 'suggested' },
     ]);
-    expect(s.flags[0]).toEqual({ tone: 'alert', text: 'Quote at risk: 33 days with no decision' });
-    expect(s.flags.map((f) => f.text)).toContain('High-value prospect: Medium revenue band');
+    // No overdue flag: the drawer's "Next step" box already warns about the stale quote.
+    expect(s.flags).toEqual([{ tone: 'positive', text: 'High-value prospect: Medium revenue band' }]);
   });
 
-  it('does not flag a quote still inside the follow-up window', () => {
-    const lead: Lead = { ...base, status: 'Quote Sent', statusChangedDate: '2026-12-04', insuranceType: 'General Property', premium: 5000 };
-    const texts = summariseLead(lead, today).flags.map((f) => f.text);
-    expect(texts.some((t) => t.startsWith('Quote at risk'))).toBe(false);
+  it('never calls an overdue quote "within the follow-up window"', () => {
+    const small: Lead = { ...base, annualRevenue: 500_000, status: 'Quote Sent', insuranceType: 'General Property', premium: 5000 };
+    const fresh = summariseLead({ ...small, statusChangedDate: '2026-12-04' }, today);
+    const stale = summariseLead({ ...small, statusChangedDate: '2026-11-11' }, today);
+    expect(fresh.flags).toEqual([{ tone: 'info', text: 'Quote open: within the 14-day follow-up window' }]);
+    expect(stale.flags).toEqual([{ tone: 'info', text: "Quote open: awaiting the client's decision" }]);
   });
 
   it('summarises a signed lead, marks the held cover and suggests a cross-sell', () => {
@@ -105,9 +107,11 @@ describe('summariseLead', () => {
     expect(s.flags).toEqual([{ tone: 'info', text: 'New lead: ready for first contact' }]);
   });
 
-  it('flags a cold lead that has sat for too long', () => {
-    const lead: Lead = { ...base, createdDate: '2026-10-01', statusChangedDate: '2026-10-01' };
-    expect(summariseLead(lead, today).flags[0]).toEqual({ tone: 'alert', text: 'Not contacted: 74 days since the lead came in' });
+  it('gives an overdue cold lead a neutral line, not "ready for first contact"', () => {
+    const lead: Lead = { ...base, annualRevenue: 500_000, createdDate: '2026-10-01', statusChangedDate: '2026-10-01' };
+    const s = summariseLead(lead, today);
+    expect(s.text).toContain('the lead came in 74 days ago');
+    expect(s.flags).toEqual([{ tone: 'info', text: 'No contact made yet' }]);
   });
 
   it('gives every lead in the data 2 sentences and 1 to 3 flags', () => {
