@@ -2,7 +2,7 @@
 
 A lead-tracking and broker-performance CRM built from the 100-lead sample file for the SRG Australia Full-Stack AI Developer Intern take-home task.
 
-**Live demo:** _add your deployed URL here_
+**Live demo:** https://ishaanhans.github.io/broker-crm/
 
 Built with React, TypeScript and Vite, using Claude (Anthropic) as the agentic coding tool.
 
@@ -27,7 +27,7 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 - Column totals for quoted and bound premium, days in stage on every card, search, broker filter and a "Needs follow-up" toggle.
 
 ### Leads
-- A searchable, sortable table with filters for stage, broker, state, industry and follow-up status.
+- A searchable, sortable table with filters for stage, broker, state, industry, insurance type and follow-up status.
 - Filters live in the URL, so dashboard tiles and rows link straight to a filtered list.
 - **Lead detail drawer**: contact details (click to email or call), business and policy details, a stage stepper, a suggested next step, broker reassignment, and notes with an activity log.
 - **New lead** form and **Export CSV** of the current filtered view.
