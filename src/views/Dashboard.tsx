@@ -54,7 +54,7 @@ export function Dashboard() {
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
         <Panel title="Pipeline funnel" className="lg:col-span-2" action={<span className="text-xs text-muted">Leads reaching each stage</span>}>
           <div className="space-y-3">
             {f.map((row) => (
@@ -158,7 +158,7 @@ export function Dashboard() {
         </Panel>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Panel
           title="Follow up first"
           action={
