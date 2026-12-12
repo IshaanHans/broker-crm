@@ -107,7 +107,6 @@ I built the first version with Claude in the Claude app, then continued in **Cla
 - **Small polish:** "1 policies", and a stray space in `Showing only <broker>'s leads`.
 
 **Decisions I made**
-- **The client summary is rule-based, not a live AI call,** because a static site would expose the API key. The production plan is in "What I'd build next".
 - **The metric definitions and follow-up limits are my assumptions,** listed in the table above, so they can be challenged and tuned.
 
 ## What I'd build next
