@@ -81,7 +81,7 @@ function Shell() {
               value={viewer}
               onChange={(e) => dispatch({ type: 'viewer', viewer: e.target.value })}
             >
-              <option value="all">Management (all brokers)</option>
+              <option value="all">Management (all)</option>
               {brokers.map((b) => (
                 <option key={b} value={b}>{b}</option>
               ))}
