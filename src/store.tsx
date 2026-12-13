@@ -27,7 +27,7 @@ const log = (lead: Lead, kind: Activity['kind'], text: string): Activity[] => [
   ...(lead.activity ?? []),
 ];
 
-function reducer(state: State, action: Action): State {
+export function reducer(state: State, action: Action): State {
   const patch = (id: string, fn: (l: Lead) => Lead): State => ({
     ...state,
     leads: state.leads.map((l) => (l.id === id ? fn(l) : l)),
@@ -65,16 +65,18 @@ function reducer(state: State, action: Action): State {
     case 'viewer':
       return { ...state, viewer: action.viewer };
     case 'reset':
-      return { leads: SEED, viewer: state.viewer };
+      // Back to the original data and the management view, as on a first visit.
+      return { leads: SEED, viewer: 'all' };
   }
 }
 
-function load(): State {
+/** Saved lead changes are restored, but the app always opens in the management view. */
+export function load(): State {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as State;
-      if (Array.isArray(parsed.leads)) return { leads: parsed.leads, viewer: parsed.viewer ?? 'all' };
+      const parsed = JSON.parse(raw) as Partial<State>;
+      if (Array.isArray(parsed.leads)) return { leads: parsed.leads, viewer: 'all' };
     }
   } catch {
     /* storage unavailable or corrupt: fall back to the seed data */
@@ -98,11 +100,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      // Only lead changes are saved; "Viewing as" resets on every visit.
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ leads: state.leads }));
     } catch {
       /* ignore quota / private mode */
     }
-  }, [state]);
+  }, [state.leads]);
 
   const value = useMemo<Store>(() => {
     const brokers = [...new Set(SEED.map((l) => l.broker).concat(state.leads.map((l) => l.broker)))].sort();
