@@ -40,7 +40,7 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 - A card per broker, ranked by bound premium: stage mix, conversion versus the team average, open quotes, average premium, days to sign, quote win rate and follow-ups.
 - Jump to a broker's leads, or switch into their view.
 
-Changes are saved in the browser (localStorage), so the demo behaves like a working CRM. **Reset demo data** in the sidebar restores the original file.
+Lead changes (moves, notes, new leads, reassignments) are saved in the browser (localStorage), so the demo behaves like a working CRM. The app always opens in the management view. **Reset demo data** in the sidebar restores the original file and returns to the management view.
 
 ## Definitions and assumptions
 
@@ -63,6 +63,7 @@ src/
   data/leads.json        Lead data converted from data/leads.csv
   types.ts               Lead and stage types
   store.tsx              State (useReducer), actions and localStorage persistence
+  store.test.ts          Vitest tests for saving, loading and reset
   lib/metrics.ts         Pure functions for every KPI, funnel and broker stat
   lib/metrics.test.ts    Vitest tests for the metrics
   lib/summary.ts         Rule-based client summary for the lead drawer
@@ -78,7 +79,7 @@ Metrics are pure functions kept separate from the UI, so they are easy to test a
 ```bash
 npm install
 npm run dev      # http://localhost:5173
-npm test         # all tests (metrics and client summary)
+npm test         # all tests (metrics, client summary and saved data)
 npm run build    # production build in dist/
 ```
 
@@ -96,7 +97,7 @@ I built the first version with Claude in the Claude app, then continued in **Cla
 
 **How I worked after that**
 - **One change at a time, with clear requirements.** For example, the client summary came with its revenue bands, cover rules, flag examples, the label it had to carry, and the tests it needed.
-- **Tests and build before every commit.** The metrics and the client summary are pure functions with Vitest tests (26 in total), including revenue band boundaries and every lead in the sample data.
+- **Tests and build before every commit.** The metrics and the client summary are pure functions with Vitest tests, including revenue band boundaries and every lead in the sample data. There are 30 tests in total.
 - **Reviewing the diff, then a commit per change.** The git history shows each feature and fix separately.
 - **Checking in a real browser, not just in code.** I took screenshots of the running app at desktop and phone width (390px) with headless Chrome, and checked every page for content running off the screen.
 
@@ -104,6 +105,7 @@ I built the first version with Claude in the Claude app, then continued in **Cla
 - **A duplicated warning.** The client summary repeated the "Next step" box's overdue warning, so I removed it from the summary. Removing it would have left an overdue quote labelled "within the follow-up window", so that line is now neutral, and a test covers it.
 - **A mobile layout bug.** The phone-width check found the lower dashboard cards spilling past the screen edge. It was a CSS grid with no column size on small screens, fixed in two lines.
 - **Problems that only appear in a broker's view,** which has fewer leads. These were funnel labels overflowing narrow bars, and a monthly chart that skipped empty months instead of showing zeros.
+- **A confusing saved setting.** Coming back to the demo, I only saw Daniel Costa's leads, because the "Viewing as" choice was being saved with the data. It now always opens in the management view, and Reset demo data returns to it too.
 - **Small polish:** "1 policies", and a stray space in `Showing only <broker>'s leads`.
 
 **Decisions I made**
