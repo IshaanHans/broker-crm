@@ -67,7 +67,7 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
                   <button
                     onClick={() => requestMove(lead, s)}
                     className={`w-full rounded-md px-2 py-1.5 text-xs font-medium transition ${
-                      done ? `${STAGE_STYLE[lead.status].bg} ${STAGE_STYLE[lead.status].text}` : 'bg-canvas text-muted hover:bg-line/60'
+                      done ? `${STAGE_STYLE[s].bg} ${STAGE_STYLE[s].text}` : 'bg-canvas text-muted hover:bg-line/60'
                     } ${i === stageIndex ? 'ring-1 ring-current' : ''}`}
                     title={i === stageIndex ? 'Current stage' : `Move to ${s}`}
                   >
