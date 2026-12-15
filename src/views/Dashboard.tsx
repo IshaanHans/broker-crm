@@ -71,7 +71,7 @@ export function Dashboard() {
                 </div>
                 <div className="flex h-7 items-center overflow-hidden rounded-md bg-canvas">
                   <div
-                    className="flex h-full shrink-0 items-center rounded-md px-2 text-xs font-medium text-white transition-all group-hover:brightness-110"
+                    className="flex h-full shrink-0 items-center rounded-md px-2 text-xs font-medium text-panel transition-all group-hover:brightness-110"
                     style={{ width: `${row.width}%`, background: STAGE_STYLE[row.stage].bar }}
                   >
                     {row.current > 0 && row.labelInside && <span className="whitespace-nowrap">{row.current} here now</span>}
@@ -90,19 +90,19 @@ export function Dashboard() {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={months} barGap={2} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke="#e3e8e6" />
-                <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#5b6b69' }} />
-                <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#5b6b69' }} />
+                <CartesianGrid vertical={false} stroke="var(--color-line)" />
+                <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: 'var(--color-muted)' }} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: 'var(--color-muted)' }} />
                 <Tooltip
-                  cursor={{ fill: '#0f3d3e0d' }}
-                  contentStyle={{ borderRadius: 8, border: '1px solid #e3e8e6', fontSize: 12 }}
+                  cursor={{ fill: 'var(--color-brand)', fillOpacity: 0.06 }}
+                  contentStyle={{ borderRadius: 8, border: '1px solid var(--color-line)', background: 'var(--color-panel)', color: 'var(--color-ink)', fontSize: 12 }}
                   formatter={(v: number, name: string, item) =>
                     name === 'Signed' ? [`${v} (${moneyShort(item.payload.premium)} bound)`, name] : [v, name]
                   }
                 />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="created" name="Created" fill="#b9cfcc" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="signed" name="Signed" fill="#1f8a5b" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="created" name="Created" fill="var(--color-chart-created)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="signed" name="Signed" fill="var(--color-signed)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

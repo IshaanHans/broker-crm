@@ -259,7 +259,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
               {result.leads.length > 0 && ` · ${brokerCount} broker${brokerCount === 1 ? '' : 's'}`}
             </p>
             {result.errors.length > 0 && (
-              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+              <div className="rounded-lg border border-quote/40 bg-quote-50 p-3 text-ink">
                 <p className="font-medium">
                   {result.errors.length} problem{result.errors.length === 1 ? '' : 's'}
                   {result.leads.length > 0 ? ', these rows will be skipped:' : ':'}

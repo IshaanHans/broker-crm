@@ -65,6 +65,10 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 - A card per broker, ranked by bound premium: stage mix, conversion versus the team average, open quotes, average premium, days to sign, quote win rate and follow-ups.
 - Jump to a broker's leads, or switch into their view.
 
+### Light and dark mode
+- A **Theme** switch in the sidebar: Light, Dark, or Auto, which follows the device's setting and changes with it. The choice is remembered in the browser.
+- Every colour is a theme token in `src/index.css`, and dark mode swaps the token values, so components need no dark-specific styles. A small script in `index.html` applies the saved theme before the app loads, so a dark page doesn't flash white.
+
 ### Where the data is kept
 - **In the browser (the live demo):** lead changes are saved in localStorage, so the demo behaves like a working CRM without a server.
 - **On the server (API mode):** leads are kept in Postgres behind the API and shared by everyone using it. Changes show on screen straight away and are then confirmed by the server. If the server refuses a change, for example because someone else changed the lead first, the app shows why and reloads.

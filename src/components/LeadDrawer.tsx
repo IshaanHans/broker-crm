@@ -49,7 +49,7 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
   }, [onClose, drafting]);
 
   return (
-    <div className="animate-fade-in fixed inset-0 z-40 flex justify-end bg-ink/30" onMouseDown={onClose}>
+    <div className="animate-fade-in fixed inset-0 z-40 flex justify-end bg-shade/40" onMouseDown={onClose}>
       <aside
         role="dialog"
         aria-label={lead.clientName}

@@ -3,11 +3,11 @@ import { brokerHue, initials } from '../lib/format';
 import type { Stage } from '../types';
 
 export const STAGE_STYLE: Record<Stage, { text: string; bg: string; dot: string; bar: string }> = {
-  Cold: { text: 'text-cold', bg: 'bg-cold-50', dot: 'bg-cold', bar: '#64748b' },
-  'Outbound Sent': { text: 'text-outbound', bg: 'bg-outbound-50', dot: 'bg-outbound', bar: '#3b6fd1' },
-  'Quote Sent': { text: 'text-quote', bg: 'bg-quote-50', dot: 'bg-quote', bar: '#c7821a' },
-  Signed: { text: 'text-signed', bg: 'bg-signed-50', dot: 'bg-signed', bar: '#1f8a5b' },
-  Lost: { text: 'text-lost', bg: 'bg-lost-50', dot: 'bg-lost', bar: '#9b4a5a' },
+  Cold: { text: 'text-cold', bg: 'bg-cold-50', dot: 'bg-cold', bar: 'var(--color-cold)' },
+  'Outbound Sent': { text: 'text-outbound', bg: 'bg-outbound-50', dot: 'bg-outbound', bar: 'var(--color-outbound)' },
+  'Quote Sent': { text: 'text-quote', bg: 'bg-quote-50', dot: 'bg-quote', bar: 'var(--color-quote)' },
+  Signed: { text: 'text-signed', bg: 'bg-signed-50', dot: 'bg-signed', bar: 'var(--color-signed)' },
+  Lost: { text: 'text-lost', bg: 'bg-lost-50', dot: 'bg-lost', bar: 'var(--color-lost)' },
 };
 
 export function StageBadge({ stage }: { stage: Stage }) {
@@ -26,8 +26,8 @@ export function BrokerAvatar({ name, brokers, size = 'md' }: { name: string; bro
   return (
     <span
       title={name}
-      className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${dims}`}
-      style={{ background: `hsl(${hue} 55% 92%)`, color: `hsl(${hue} 55% 28%)` }}
+      className={`avatar inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${dims}`}
+      style={{ '--hue': hue } as React.CSSProperties}
     >
       {initials(name)}
     </span>
@@ -79,7 +79,7 @@ export function Modal({ title, onClose, children, width = 'max-w-md' }: { title:
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" onMouseDown={onClose}>
+    <div className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-shade/40 p-4" onMouseDown={onClose}>
       <div role="dialog" aria-modal="true" aria-label={title} className={`card w-full ${width} shadow-xl`} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between border-b border-line px-5 py-3.5">
           <h2 className="font-semibold">{title}</h2>
@@ -98,6 +98,9 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 const ICONS: Record<string, string> = {
+  sun: 'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4M12 16a4 4 0 100-8 4 4 0 000 8z',
+  moon: 'M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z',
+  monitor: 'M3 5h18v11H3zM8 20h8M12 16v4',
   dashboard: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
   pipeline: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v6h-4z',
   leads: 'M4 6h16M4 12h16M4 18h10',

@@ -3,6 +3,7 @@ import { StoreProvider, useStore } from './store';
 import { LeadActionsProvider } from './components/LeadActions';
 import { BrokerAvatar, Icon } from './components/ui';
 import { useRoute } from './lib/router';
+import { useTheme, type ThemeChoice } from './lib/theme';
 import { Dashboard } from './views/Dashboard';
 import { Pipeline } from './views/Pipeline';
 import { Leads } from './views/Leads';
@@ -13,6 +14,12 @@ const NAV = [
   { path: '/pipeline', label: 'Pipeline', icon: 'pipeline' },
   { path: '/leads', label: 'Leads', icon: 'leads' },
   { path: '/brokers', label: 'Brokers', icon: 'brokers' },
+];
+
+const THEMES: { value: ThemeChoice; label: string; icon: string; title: string }[] = [
+  { value: 'light', label: 'Light', icon: 'sun', title: 'Light theme' },
+  { value: 'dark', label: 'Dark', icon: 'moon', title: 'Dark theme' },
+  { value: 'system', label: 'Auto', icon: 'monitor', title: "Follow this device's setting" },
 ];
 
 export default function App() {
@@ -29,6 +36,7 @@ function Shell() {
   const route = useRoute();
   const { viewer, brokers, setViewer, reset, sync, reload, notice, dismissNotice } = useStore();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [theme, setTheme] = useTheme();
 
   const view =
     route.path === '/pipeline' ? <Pipeline /> : route.path === '/leads' ? <Leads route={route} /> : route.path === '/brokers' ? <Brokers /> : <Dashboard />;
@@ -37,7 +45,7 @@ function Shell() {
     <div className="flex min-h-full">
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-60 flex-col bg-brand text-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-30 flex w-60 flex-col bg-sidebar text-white transition-transform lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           menuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -87,6 +95,27 @@ function Shell() {
               ))}
             </select>
           </label>
+          <div>
+            <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-white/50" id="theme-label">
+              Theme
+            </span>
+            <div className="grid grid-cols-3 gap-1 rounded-lg bg-white/8 p-1" role="radiogroup" aria-labelledby="theme-label">
+              {THEMES.map((t) => (
+                <button
+                  key={t.value}
+                  role="radio"
+                  aria-checked={theme === t.value}
+                  onClick={() => setTheme(t.value)}
+                  title={t.title}
+                  className={`flex items-center justify-center gap-1 rounded-md py-1 text-[11px] font-medium transition ${
+                    theme === t.value ? 'bg-white/15 text-white' : 'text-white/60 hover:text-white'
+                  }`}
+                >
+                  <Icon name={t.icon} className="size-3.5" /> {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <button
             className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-white/60 hover:bg-white/6 hover:text-white"
             onClick={() => {
@@ -103,7 +132,7 @@ function Shell() {
           </p>
         </div>
       </aside>
-      {menuOpen && <div className="fixed inset-0 z-20 bg-ink/30 lg:hidden" onClick={() => setMenuOpen(false)} />}
+      {menuOpen && <div className="fixed inset-0 z-20 bg-shade/40 lg:hidden" onClick={() => setMenuOpen(false)} />}
 
       {/* Main */}
       <div className="flex min-w-0 flex-1 flex-col">
