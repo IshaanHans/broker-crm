@@ -11,5 +11,8 @@ dist-server
 .venv-xlsx
 data
 public
-src
+# The server reuses src/types.ts and src/lib/ (metrics, format, summary); the rest of src/ is the React app.
+src/*
+!src/types.ts
+!src/lib
 *.log

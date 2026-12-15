@@ -11,6 +11,9 @@ COPY tsconfig*.json ./
 COPY scripts/build-server.mjs scripts/
 COPY server server
 COPY shared shared
+# The server shares these with the browser app (dashboard figures, formatting).
+COPY src/types.ts src/
+COPY src/lib src/lib
 RUN npm run build:server
 
 # 2. Run it with production packages only.
