@@ -1,0 +1,63 @@
+/**
+ * Database tables. Drizzle generates the SQL migrations in ./migrations from this file
+ * (`npm run db:generate`), and the server applies them on startup.
+ */
+import { relations, sql } from 'drizzle-orm';
+import { bigint, check, date, index, integer, numeric, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { STAGES } from '../../shared/types';
+
+export const leadStatus = pgEnum('lead_status', STAGES);
+export const activityKind = pgEnum('activity_kind', ['note', 'status', 'broker', 'created']);
+
+export const leads = pgTable(
+  'leads',
+  {
+    id: text('id').primaryKey(),
+    clientName: text('client_name').notNull(),
+    entityType: text('entity_type').notNull(),
+    contactName: text('contact_name').notNull(),
+    contactEmail: text('contact_email').notNull(),
+    contactPhone: text('contact_phone').notNull(),
+    address: text('address').notNull(),
+    city: text('city').notNull(),
+    state: text('state').notNull(),
+    industry: text('industry').notNull(),
+    annualRevenue: bigint('annual_revenue', { mode: 'number' }).notNull(),
+    employees: integer('employees').notNull(),
+    broker: text('broker').notNull(),
+    status: leadStatus('status').notNull(),
+    createdDate: date('created_date', { mode: 'string' }).notNull(),
+    statusChangedDate: date('status_changed_date', { mode: 'string' }).notNull(),
+    signedDate: date('signed_date', { mode: 'string' }),
+    insuranceType: text('insurance_type'),
+    premium: numeric('premium', { precision: 12, scale: 2, mode: 'number' }),
+    lostFrom: leadStatus('lost_from'),
+    lostReason: text('lost_reason'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('leads_broker_idx').on(t.broker),
+    index('leads_status_idx').on(t.status),
+    // The same data rules the app relies on, enforced by the database too.
+    check('leads_signed_date', sql`(${t.status} = 'Signed') = (${t.signedDate} is not null)`),
+    check('leads_lost_from', sql`${t.lostFrom} is null or (${t.status} = 'Lost' and ${t.lostFrom} in ('Cold', 'Outbound Sent', 'Quote Sent'))`),
+    check('leads_premium', sql`${t.premium} is null or ${t.premium} >= 0`),
+  ],
+);
+
+export const activities = pgTable(
+  'activities',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    leadId: text('lead_id')
+      .notNull()
+      .references(() => leads.id, { onDelete: 'cascade' }),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    kind: activityKind('kind').notNull(),
+    text: text('text').notNull(),
+  },
+  (t) => [index('activities_lead_idx').on(t.leadId, t.at)],
+);
+
+export const leadsRelations = relations(leads, ({ many }) => ({ activities: many(activities) }));
+export const activitiesRelations = relations(activities, ({ one }) => ({ lead: one(leads, { fields: [activities.leadId], references: [leads.id] }) }));

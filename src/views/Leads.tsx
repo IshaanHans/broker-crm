@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
-import { INSURANCE_TYPES, STAGES, type Lead, type Stage } from '../types';
+import { INSURANCE_TYPES, STAGES, type Lead } from '../types';
 import { daysInStage, isStale, toISODate } from '../lib/metrics';
 import { dateLabel, money, moneyShort } from '../lib/format';
 import { navigate, type Route } from '../lib/router';
@@ -8,6 +8,7 @@ import { useLeadActions } from '../components/LeadActions';
 import { BrokerAvatar, Empty, Icon, Modal, StageBadge } from '../components/ui';
 import { PageHeader } from './Dashboard';
 import { leadsToCsv, parseLeadsCsv, type CsvImportResult } from '../../shared/csv';
+import { newLead } from '../../shared/leadOps';
 
 type SortKey = 'clientName' | 'industry' | 'state' | 'broker' | 'status' | 'premium' | 'createdDate' | 'days';
 
@@ -306,7 +307,6 @@ function NewLeadDialog({ onClose }: { onClose: () => void }) {
     annualRevenue: '',
     employees: '',
     broker: viewer !== 'all' ? viewer : brokers[0],
-    status: 'Cold' as Stage,
   });
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const valid = form.clientName.trim() && form.contactName.trim() && form.contactEmail.includes('@') && form.city.trim();
@@ -318,18 +318,11 @@ function NewLeadDialog({ onClose }: { onClose: () => void }) {
         onSubmit={(e) => {
           e.preventDefault();
           if (!valid) return;
-          const today = toISODate(new Date());
-          const lead: Lead = {
-            ...form,
-            id: nextId(),
-            annualRevenue: Number(form.annualRevenue) || 0,
-            employees: Number(form.employees) || 0,
-            createdDate: today,
-            statusChangedDate: today,
-            signedDate: null,
-            insuranceType: null,
-            premium: null,
-          };
+          const lead = newLead(
+            { ...form, annualRevenue: Number(form.annualRevenue) || 0, employees: Number(form.employees) || 0 },
+            nextId(),
+            toISODate(new Date()),
+          );
           dispatch({ type: 'add', lead });
           onClose();
           openLead(lead.id);

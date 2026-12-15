@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
 import { generateSampleLeads } from '../shared/sampleLeads';
 import { toISODate } from './lib/metrics';
-import { isOpenStage, type Activity, type Lead, type Stage, type Viewer } from './types';
+import { moveLead, nextLeadId, reassignLead, type ChangeResult } from '../shared/leadOps';
+import type { Activity, Lead, Stage, Viewer } from './types';
 
 // v2: the sample data changed, so changes saved against the old data are not loaded.
 const STORAGE_KEY = 'broker-crm-demo:v2';
@@ -36,49 +37,24 @@ export function reducer(state: State, action: Action): State {
     ...state,
     leads: state.leads.map((l) => (l.id === id ? fn(l) : l)),
   });
+  // Apply a shared lead rule. A change the rules refuse (the UI shouldn't offer it) leaves the lead as it was.
+  const apply = (id: string, rule: (l: Lead) => ChangeResult): State =>
+    patch(id, (l) => {
+      const result = rule(l);
+      if (!result.ok || !result.change) return l;
+      const { lead, activity } = result.change;
+      return { ...lead, activity: log(l, activity.kind, activity.text) };
+    });
 
   switch (action.type) {
-    case 'move':
-      return patch(action.id, (l) => {
-        if (l.status === action.status) return l;
-        // Only open leads can be lost: a signed client who leaves is a cancellation, not a lost lead.
-        if (action.status === 'Lost' && !isOpenStage(l.status)) return l;
-        const today = toISODate(new Date());
-        const insuranceType = action.insuranceType !== undefined ? action.insuranceType : l.insuranceType;
-        const premium = action.premium !== undefined ? action.premium : l.premium;
-        const { lostFrom: _lostFrom, lostReason: _lostReason, ...rest } = l;
-        if (action.status === 'Lost') {
-          const reason = action.lostReason ?? null;
-          return {
-            ...rest,
-            status: 'Lost',
-            statusChangedDate: today,
-            signedDate: null,
-            insuranceType,
-            premium,
-            lostFrom: isOpenStage(l.status) ? l.status : null,
-            lostReason: reason,
-            activity: log(l, 'status', `Marked as lost at ${l.status}${reason ? `: ${reason}` : ''}`),
-          };
-        }
-        return {
-          ...rest,
-          status: action.status,
-          statusChangedDate: today,
-          signedDate: action.status === 'Signed' ? today : null,
-          insuranceType,
-          premium,
-          activity: log(l, 'status', l.status === 'Lost' ? `Reopened at ${action.status}` : `Moved from ${l.status} to ${action.status}`),
-        };
-      });
+    case 'move': {
+      const { id, type: _type, ...input } = action;
+      return apply(id, (l) => moveLead(l, input, toISODate(new Date())));
+    }
     case 'update':
       return patch(action.id, (l) => ({ ...l, ...action.changes }));
     case 'reassign':
-      return patch(action.id, (l) =>
-        l.broker === action.broker
-          ? l
-          : { ...l, broker: action.broker, activity: log(l, 'broker', `Reassigned from ${l.broker} to ${action.broker}`) },
-      );
+      return apply(action.id, (l) => reassignLead(l, action.broker));
     case 'note':
       return patch(action.id, (l) => ({ ...l, activity: log(l, 'note', action.text) }));
     case 'add':
@@ -139,10 +115,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       brokers,
       visibleLeads: state.viewer === 'all' ? state.leads : state.leads.filter((l) => l.broker === state.viewer),
       today: new Date(),
-      nextId: () => {
-        const max = Math.max(0, ...state.leads.map((l) => Number(l.id.replace(/\D/g, '')) || 0));
-        return `LD-${String(max + 1).padStart(4, '0')}`;
-      },
+      nextId: () => nextLeadId(state.leads.map((l) => l.id)),
     };
   }, [state]);
 

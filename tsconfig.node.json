@@ -1,5 +1,5 @@
 {
-  // Code that runs in Node: tests, scripts, the Vite config and (next) the API server.
+  // Code that runs in Node: the API server, tests, scripts and the Vite and Drizzle configs.
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "target": "ES2022",
@@ -17,5 +17,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["**/*.test.ts", "scripts", "vite.config.ts"]
+  "include": ["server", "**/*.test.ts", "scripts", "vite.config.ts", "drizzle.config.ts"]
 }
