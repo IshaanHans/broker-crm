@@ -13,7 +13,7 @@ app says so wherever data can be added. This document is an engineering review, 
 |---|---|---|
 | Live demo (GitHub Pages) | In your own browser (localStorage). Nothing is sent anywhere, and there's no AI. | Only you, in that browser |
 | Local API mode | PGlite (Postgres) in `server/.data` on your machine | Only you |
-| Azure (Phase 3) | The API on Azure Container Apps, Australia East. Postgres runs inside the container for now. The frontend on Azure Static Web Apps holds only the app's files, no lead data. | Only the owner's IP address, until Microsoft sign-in (Phase 4) |
+| Azure (Phase 3) | Neon serverless Postgres on AWS in Sydney (free plan), reached over TLS with the certificate checked. The API runs on Azure Container Apps, Australia East. The frontend on Azure Static Web Apps holds only the app's files, no lead data. | Only the owner's IP address, until Microsoft sign-in (Phase 4) |
 
 The Claude API key exists only on the server: in a git-ignored `.env` locally, or as an encrypted
 Container Apps secret on Azure. It is never in the browser bundle, the repo or CI.
@@ -94,6 +94,8 @@ Check the current OAIC guidance before relying on it.
     handles it consistently with the APPs.
   - The brokerage stays accountable for the provider's handling.
   - Anthropic's Commercial Terms and Data Processing Addendum are the contract to review.
+  - The database itself stays in Australia (Neon on AWS Sydney). Neon is a US company, so its
+    terms would also need the same review.
 - **APP 11 (security):**
   - The key stays on the server, and connections use TLS: HTTPS, plus a checked certificate for
     Postgres.
@@ -118,6 +120,8 @@ would:
    5 and 8). Accept Anthropic's Data Processing Addendum and keep it on file.
 4. **Sign-in and per-broker access (Phase 4):** every request tied to a user, brokers limited to
    their own leads, and AI limits per user.
-5. **Use a managed Postgres in Australia** with encryption at rest, backups and a retention period
-   for old leads, plus a way to delete a client's data on request.
+5. **Database on a paid plan, with a data policy.** The database is already managed Postgres in
+   Australia (Neon, Sydney). The free plan keeps only 6 hours of restore history, so real use needs
+   a paid plan with backups, or Azure Database for PostgreSQL. It also needs a retention period for
+   old leads and a way to delete a client's data on request.
 6. **Keep an access log** of who viewed or changed a lead, without logging lead content.

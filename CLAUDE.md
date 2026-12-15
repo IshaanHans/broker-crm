@@ -208,10 +208,9 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
      spoofable.
    - Health probe: GET `/health` (a tRPC query returning `{ ok: true }`).
    - Logs: off, or Log Analytics with a daily cap, within the 5 GB a month that's free.
-3. **Database:** try Postgres B1MS (32 GB) only if the portal's "Review + create" estimate shows $0.
-   Otherwise there's no `DATABASE_URL`, and PGlite runs inside the container. That costs $0, but the
-   data and the AI daily count reset to the sample leads on every restart. That's acceptable for the
-   demo, and the IP restriction limits AI use to the user.
+3. **Database:** Neon (see "Database on Neon" below). Azure Postgres B1MS was checked in the portal
+   on 2026-12-16: ~US$23/month. The free 750 hours do NOT apply to Azure for Students, so it was
+   declined for now. Revisit when going public.
 4. **API key:** as a Container Apps secret (free), or Key Vault via a managed identity (cents).
    Never in code, CI or the image.
 5. **Frontend:** keep GitHub Pages as the browser-only demo. Add an API-mode build on Static Web Apps
@@ -270,7 +269,7 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
   - **Picking up a changed secret:** this environment can't restart revisions (`az containerapp
     revision restart` errors), and a running container keeps the old value. Bump a dummy variable
     to start a new container: `az containerapp update -n broker-crm-api -g broker-crm
-    --set-env-vars SECRET_VERSION=<n+1>` (it was 3 on 2026-12-16).
+    --set-env-vars SECRET_VERSION=<n+1>` (5 on 2026-12-16).
   - `az containerapp logs show -n broker-crm-api -g broker-crm --type console --tail 30` streams
     console logs even with log storage off. AI failures appear there (e.g. `API error 401`).
 - **Automatic frontend deploys (2026-12-16):** `.github/workflows/web-deploy.yml` runs on pushes to
@@ -293,7 +292,26 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
   - First run, 2026-12-16: deployed, and the public log hides the token and Azure IDs.
   - A cold start can take up to ~2.5 min (image pull plus 0.25 CPU). Meanwhile the API returns
     503 and the app shows "Couldn't load the leads" with Try again.
-- Next options: Postgres only if the portal estimate shows $0. Ask first.
+- **Database on Neon (2026-12-16):**
+  - Neon project `broad-queen-00963152` (org `org-curly-unit-64140291`), free plan, AWS Sydney,
+    branch `production`.
+  - The repo was linked with `npx neon@latest init` (the global npm install needs sudo, so use
+    npx). That added `neon.ts`, `@neon/config` and `@neon/env`, and `.neon` (git-ignored).
+  - `.env` has `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` and `NEON_*`. **Local `dev:server`
+    therefore uses the same Neon database as Azure.** Remove `DATABASE_URL` from `.env` for local
+    PGlite.
+  - Azure: the secret `database-url` holds the pooled URL, which the user copied from `.env` with
+    the same one-liner as the key. The app has `DATABASE_URL=secretref:database-url`.
+  - Verified: startup logs "(Postgres)", Azure and the Mac see the same data, and a note survived a
+    new container. Migrations ran on the first connection from the Mac.
+  - Free plan: 1 GB, 100 CU-hours/month, sleeps after 5 min, only 6 h of restore history.
+  - Resume wording: "Drizzle ORM on Neon serverless Postgres (Sydney); API on Azure Container
+    Apps". Don't claim Azure Database for PostgreSQL.
+- **Deploying the API:** the image workflow only publishes; it doesn't deploy. Azure reused a cached
+  `:latest`, so always pin the commit's tag:
+  `az containerapp update -n broker-crm-api -g broker-crm --image ghcr.io/ishaanhans/broker-crm-api:sha-<full commit sha>`.
+  Running on 2026-12-16: `sha-041d112…`, with `SECRET_VERSION=5`.
+- Next options: Phase 4 (Entra sign-in). Ask first.
 - Always check that the selected subscription is Azure for Students before creating anything; the
   user's login can also see another subscription that must not be used.
 
