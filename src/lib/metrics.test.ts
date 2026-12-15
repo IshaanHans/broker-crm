@@ -12,10 +12,10 @@ describe('summarise', () => {
   const s = summarise(leads, today);
 
   it('counts every lead once across the stages', () => {
-    expect(s.total).toBe(100);
-    expect(Object.values(s.byStage).reduce((a, b) => a + b, 0)).toBe(100);
-    expect(s.byStage).toEqual({ Cold: 9, 'Outbound Sent': 21, 'Quote Sent': 14, Signed: 32, Lost: 24 });
-    expect(s.open).toBe(44);
+    expect(s.total).toBe(120);
+    expect(Object.values(s.byStage).reduce((a, b) => a + b, 0)).toBe(120);
+    expect(s.byStage).toEqual({ Cold: 18, 'Outbound Sent': 17, 'Quote Sent': 22, Signed: 31, Lost: 32 });
+    expect(s.open).toBe(57);
   });
 
   it('separates bound premium (signed) from open pipeline (quoted)', () => {
@@ -26,9 +26,9 @@ describe('summarise', () => {
   });
 
   it('computes conversion and quote win rates', () => {
-    expect(s.conversionRate).toBeCloseTo(0.32);
-    // 32 signed of 59 quoted: 32 signed + 14 open quotes + 13 lost after a quote
-    expect(s.quoteWinRate).toBeCloseTo(32 / 59);
+    expect(s.conversionRate).toBeCloseTo(31 / 120);
+    // 31 signed of 63 quoted: 31 signed + 22 open quotes + 10 lost after a quote
+    expect(s.quoteWinRate).toBeCloseTo(31 / 63);
   });
 
   it('handles an empty list without dividing by zero', () => {
@@ -77,9 +77,9 @@ describe('lost leads', () => {
 describe('funnel', () => {
   it('treats later stages as having passed earlier ones', () => {
     const f = funnel(leads);
-    expect(f.map((r) => r.reached)).toEqual([100, 88, 59, 32]);
+    expect(f.map((r) => r.reached)).toEqual([120, 93, 63, 31]);
     expect(f[0].fromPrevious).toBeNull();
-    expect(f[3].fromPrevious).toBeCloseTo(32 / 59);
+    expect(f[3].fromPrevious).toBeCloseTo(31 / 63);
   });
 });
 
@@ -87,7 +87,7 @@ describe('brokerStats', () => {
   it('covers all six brokers and every lead', () => {
     const b = brokerStats(leads, today);
     expect(b).toHaveLength(6);
-    expect(b.reduce((a, r) => a + r.total, 0)).toBe(100);
+    expect(b.reduce((a, r) => a + r.total, 0)).toBe(120);
   });
 });
 
@@ -113,8 +113,8 @@ describe('monthly', () => {
 
   it('adds up to the totals', () => {
     const m = monthly(leads);
-    expect(m.reduce((a, r) => a + r.created, 0)).toBe(100);
-    expect(m.reduce((a, r) => a + r.signed, 0)).toBe(32);
+    expect(m.reduce((a, r) => a + r.created, 0)).toBe(120);
+    expect(m.reduce((a, r) => a + r.signed, 0)).toBe(31);
   });
 });
 
