@@ -138,7 +138,7 @@ data/leads.csv     An example file for Import, made by scripts/sample-file.ts (n
 ```bash
 npm install
 npm run dev          # the app in browser-only mode: http://localhost:5173
-npm test             # all 120 tests
+npm test             # all 122 tests
 npm run build        # production build in dist/
 ```
 
@@ -177,7 +177,7 @@ I built the first version with Claude in the Claude app, then continued in **Cla
 
 **How I worked after that**
 - **One change at a time, with clear requirements.** For example, the client summary came with its revenue bands, cover rules, flag examples, the label it had to carry, and the tests it needed.
-- **Tests and build before every commit.** There are 120 tests: the metrics, the client summary, the sample data, CSV and Excel import, saved data, the API, which is tested against a real in-memory Postgres and over real HTTP with the browser's own client, and the AI summary, email draft and pipeline questions, tested with a fake model so the tests cost nothing. One of them checks that no name, email, phone number or address reaches the model, even from a note.
+- **Tests and build before every commit.** There are 122 tests: the metrics, the client summary, the sample data, CSV and Excel import, saved data, the API, which is tested against a real in-memory Postgres and over real HTTP with the browser's own client, and the AI summary, email draft and pipeline questions, tested with a fake model so the tests cost nothing. One of them checks that no name, email, phone number or address reaches the model, even from a note.
 - **Reviewing the diff, then a commit per change.** The git history shows each feature and fix separately.
 - **Checking in a real browser, not just in code.** I took screenshots of the running app at desktop and phone width (390px) with headless Chrome, checked every page for content running off the screen, and drove the app against the API, including a change refused by the server and the API being down.
 
