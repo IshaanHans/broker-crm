@@ -116,8 +116,8 @@ resets the local database to the sample leads. CI (`.github/workflows/deploy.yml
 - builds the Dockerfile, starts the image and checks `/health`;
 - publishes `ghcr.io/ishaanhans/broker-crm-api` with the tags `latest` and `sha-<commit>`.
 
-It uses only `GITHUB_TOKEN`. A new GHCR package is private, so make it public (or give Azure a pull
-token) before Container Apps can pull it.
+It uses only `GITHUB_TOKEN`. The package is public (it took the public repo's visibility; anonymous
+pulls checked 2026-12-16), so Container Apps can pull it without credentials. It contains no secrets.
 
 ## Done
 
@@ -230,8 +230,21 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
   indonesiacentral. Use australiaeast.
 - Resource providers registered: Microsoft.App, DBforPostgreSQL, OperationalInsights, KeyVault, Web.
 - Budget `monthly-1-alert` (1 a month) emails the user at 50/80/100% of actual and 100% of forecast.
-- No resources yet. Next: publish the image (api-image.yml), then create the Container Apps
-  environment and the API, scaled to zero and limited to the user's IP. Ask first.
+- The image is published (`ghcr.io/ishaanhans/broker-crm-api:latest`).
+- **Created 2026-12-16** in resource group `broker-crm` (australiaeast):
+  - **Environment `broker-crm-env`:** Consumption only, logs off.
+  - **Container app `broker-crm-api`:** 0.25 CPU, 0.5 GiB, 0 to 1 replicas, external HTTPS ingress
+    to port 8080.
+    - Startup and liveness probes on `/health`.
+    - Ingress allows only the owner's IP (rule `owner-ip`). Tested: another IP gets 403.
+    - The IP and the app's URL stay out of this public file; `az containerapp show` gives them.
+  - No API key, no Postgres, no `ALLOWED_ORIGINS` yet, so the AI is off and PGlite runs in the
+    container.
+  - The first cold start took ~32 s (image pull). Warm requests take ~0.1 s.
+- If the owner's IP changes, update the rule:
+  `az containerapp ingress access-restriction set -n broker-crm-api -g broker-crm --rule-name owner-ip --ip-address <ip>/32 --action Allow`.
+- Next: the frontend in API mode on Static Web Apps (then `ALLOWED_ORIGINS`), the API key as a
+  secret, and Postgres only if the portal estimate shows $0. Ask before each.
 - Always check that the selected subscription is Azure for Students before creating anything; the
   user's login can also see another subscription that must not be used.
 
