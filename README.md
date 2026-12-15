@@ -41,7 +41,13 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 
 ### Client summary
 - At the top of every lead's drawer: a two-sentence summary of the client and where the lead stands, the revenue band (Micro under $250k, Small $250k–$2M, Medium $2M–$10M, Large $10M+), the covers that suit the industry (marked as held, quoted or suggested), and short flags such as "High-value prospect", "Cross-sell" or, for a client lost to existing cover, "Win-back". Overdue follow-ups are left to the drawer's "Next step" box, so the warning isn't shown twice.
-- It is **rule-based**, built from the lead's own fields in `src/lib/summary.ts`, and labelled that way in the app. No AI or API calls are made.
+- In the live demo it is **rule-based**, built from the lead's own fields in `src/lib/summary.ts`, and labelled that way in the app.
+
+### AI client summary (API mode)
+- With the API running and an Anthropic API key set, **Generate AI summary** asks Claude Haiku 5.5 for the summary, a suggested next step and up to three flags. It is tagged "AI" in the card, with a link back to the rule-based version.
+- **The browser sends only the lead ID.** The server loads the lead and sends Claude only the business facts: industry, size, stage, days in stage, cover, premium, and broker notes with names, emails, phone numbers, links and the address replaced by placeholders. The server works out every figure, so the model never calculates one.
+- **Every answer is checked** before it is shown: a fixed structure (checked with Zod), length limits, and every dollar amount, day count and staff count must match the lead's data. If a check fails, the model declines, or the call errors, the card keeps the rule-based summary and says why.
+- **Saved and limited:** a passing answer is saved in Postgres and reused until the lead changes, and a daily limit (50 by default) caps what it can cost. Haiku 5.5 costs a fraction of a cent per summary.
 
 ### Brokers
 - A card per broker, ranked by bound premium: stage mix, conversion versus the team average, open quotes, average premium, days to sign, quote win rate and follow-ups.
@@ -85,8 +91,9 @@ shared/   Code used by both the browser and the server
 server/   The API (Node.js)
   router.ts        tRPC procedures, with every input checked by Zod
   leads.ts         Reading and saving leads in a transaction, with the activity log
-  db/schema.ts     Drizzle tables for leads and activities; migrations in db/migrations
+  db/schema.ts     Drizzle tables for leads, activities, saved AI summaries and AI usage; migrations in db/migrations
   db/client.ts     Postgres connection: PGlite locally, a real Postgres server when DATABASE_URL is set
+  ai/              AI summary: what is sent (facts.ts), the prompt and checks (summary.ts), caching and the daily limit (service.ts)
   app.ts, index.ts HTTP server with CORS, and startup
 src/      The React app
   store.tsx        State and actions, saved in the browser or sent to the API
@@ -107,7 +114,7 @@ src/      The React app
 ```bash
 npm install
 npm run dev          # the app in browser-only mode: http://localhost:5173
-npm test             # all 68 tests
+npm test             # all 77 tests
 npm run build        # production build in dist/
 ```
 
@@ -118,7 +125,7 @@ npm run dev:server   # the API on http://localhost:3001, data kept in server/.da
 npm run dev:api      # the app, connected to the API: http://localhost:5173
 ```
 
-The API reads three optional settings: `PORT` (default 3001), `DATABASE_URL` (a Postgres connection string; without it PGlite is used) and `ALLOWED_ORIGINS` (sites allowed to call it from a browser; default the dev server). After changing `server/db/schema.ts`, run `npm run db:generate` to create the migration.
+The API reads these optional settings: `PORT` (default 3001), `DATABASE_URL` (a Postgres connection string; without it PGlite is used), `ALLOWED_ORIGINS` (sites allowed to call it from a browser; default the dev server), `ANTHROPIC_API_KEY` (turns on AI summaries) and `AI_DAILY_LIMIT` (default 50). Locally, put secrets in a `.env` file in the project root, which git ignores. Never give a secret a `VITE_` prefix: Vite builds those into the browser bundle. After changing `server/db/schema.ts`, run `npm run db:generate` to create the migration.
 
 The API has no sign-in yet, so anyone who can reach it can change any lead. It is for local use until Microsoft sign-in is added.
 
@@ -136,7 +143,7 @@ I built the first version with Claude in the Claude app, then continued in **Cla
 
 **How I worked after that**
 - **One change at a time, with clear requirements.** For example, the client summary came with its revenue bands, cover rules, flag examples, the label it had to carry, and the tests it needed.
-- **Tests and build before every commit.** There are 68 tests: the metrics, the client summary, the sample data, CSV import, saved data, and the API, which is tested against a real in-memory Postgres and over real HTTP with the browser's own client.
+- **Tests and build before every commit.** There are 77 tests: the metrics, the client summary, the sample data, CSV import, saved data, the API, which is tested against a real in-memory Postgres and over real HTTP with the browser's own client, and the AI summary, tested with a fake model so the tests cost nothing. One of them checks that no name, email, phone number or address reaches the model, even from a note.
 - **Reviewing the diff, then a commit per change.** The git history shows each feature and fix separately.
 - **Checking in a real browser, not just in code.** I took screenshots of the running app at desktop and phone width (390px) with headless Chrome, checked every page for content running off the screen, and drove the app against the API, including a change refused by the server and the API being down.
 
@@ -156,13 +163,7 @@ I built the first version with Claude in the Claude app, then continued in **Cla
 
 - **Deploy the API to Azure** with Azure Database for PostgreSQL and secrets in Azure Key Vault, deployed by GitHub Actions.
 - **Microsoft 365 sign-in** (Entra ID) and role-based access, so brokers only see their own book and the API is safe to put online.
-- **AI broker tools:** a client summary and suggested next step generated from the lead's details and notes, and a first-draft follow-up email, using the Claude API.
-  - **Why the demo's summary is rule-based:** the live demo is a static site with no server. Calling the Claude API from the browser would expose the API key to anyone who opens the developer tools, so the demo uses rules instead and says so.
-  - **Production approach:** a server-side tRPC endpoint hosted on Azure calls the Claude API.
-    - **API key:** kept in a secret store such as Azure Key Vault, never in the browser or the code.
-    - **Access:** the browser sends only the lead ID. The server loads the lead itself and checks the signed-in broker is allowed to see it, so changing the ID can't expose another broker's client.
-    - **Minimal data:** only the fields the summary needs are sent (industry, size, stage, dates, cover, premium and notes). Names, emails, phone numbers and addresses are not sent, and personal details are removed from notes first.
-    - **Output checks:** the response must match the expected structure, and any figures it quotes must match the lead's data. If a check fails, the app falls back to the rule-based summary.
-    - **Cost limits:** a daily limit per user and caching, so the feature can't run up the bill.
-    - **Privacy:** check the API provider's data retention and processing location, and the Australian Privacy Act rules on sending personal information overseas, before going live.
+- **More AI broker tools:** a first-draft follow-up email, written with placeholders such as `{{firstName}}` that the server fills in, so the client's name still never reaches the model.
+  - **Why the live demo's summary is rule-based:** the live demo is a static site with no server. Calling the Claude API from the browser would expose the API key to anyone who opens the developer tools, so it uses rules instead and says so.
+  - **Before the AI features go online:** the API key moves to Azure Key Vault; sign-in lets the server check the broker may see the lead, and turns the daily limit into a per-user one; and check the API provider's data retention and processing location, and the Australian Privacy Act rules on sending personal information overseas.
 - **Renewal tracking** for signed policies.

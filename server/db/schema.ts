@@ -3,7 +3,7 @@
  * (`npm run db:generate`), and the server applies them on startup.
  */
 import { relations, sql } from 'drizzle-orm';
-import { bigint, check, date, index, integer, numeric, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { STAGES } from '../../shared/types';
 
 export const leadStatus = pgEnum('lead_status', STAGES);
@@ -61,3 +61,23 @@ export const activities = pgTable(
 
 export const leadsRelations = relations(leads, ({ many }) => ({ activities: many(activities) }));
 export const activitiesRelations = relations(activities, ({ one }) => ({ lead: one(leads, { fields: [activities.leadId], references: [leads.id] }) }));
+
+/**
+ * The last AI summary for each lead. `inputHash` is a hash of exactly what was sent to the model
+ * (plus the model and prompt version), so a summary is reused until the lead or the prompt changes.
+ */
+export const aiSummaries = pgTable('ai_summaries', {
+  leadId: text('lead_id')
+    .primaryKey()
+    .references(() => leads.id, { onDelete: 'cascade' }),
+  inputHash: text('input_hash').notNull(),
+  model: text('model').notNull(),
+  output: jsonb('output').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** How many AI requests were made each day, for the daily limit. */
+export const aiUsage = pgTable('ai_usage', {
+  day: date('day', { mode: 'string' }).primaryKey(),
+  requests: integer('requests').notNull(),
+});

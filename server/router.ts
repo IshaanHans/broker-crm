@@ -13,13 +13,18 @@ import { moveLead, newLead, nextLeadId, reassignLead } from '../shared/leadOps';
 import { generateSampleLeads } from '../shared/sampleLeads';
 import { INSURANCE_TYPES, STAGES } from '../shared/types';
 import type { Db } from './db/client';
-import { NotFoundError, RuleError, addNote, changeLead, insertLead, leadIds, listLeads, replaceLeads } from './leads';
+import { NotFoundError, RuleError, addNote, changeLead, getLead, insertLead, leadIds, listLeads, replaceLeads } from './leads';
+import { aiSummaryFor, type AiConfig } from './ai/service';
 
 export interface Context {
   db: Db;
   /** The current time. Tests pass a fixed clock. */
   now: () => Date;
+  /** AI features; off when missing. */
+  ai?: AiConfig;
 }
+
+const AI_OFF: AiConfig = { model: null, dailyLimit: 0 };
 
 const t = initTRPC.context<Context>().create();
 
@@ -91,11 +96,30 @@ export const appRouter = t.router({
       return { imported: leads.length, errors };
     }),
 
-    /** Back to a fresh generated sample, dated from today. */
+    /** Back to a fresh generated sample, dated from today. Saved AI summaries go with the old leads. */
     reset: procedure.mutation(async ({ ctx }) => {
       const leads = generateSampleLeads({ asOf: ctx.now() });
       await replaceLeads(ctx.db, leads);
       return { count: leads.length };
+    }),
+  }),
+
+  ai: t.router({
+    /** The saved AI summary for a lead, if it still matches the lead. Never calls the model. */
+    summary: procedure.input(z.object({ id: leadId })).query(async ({ ctx, input }) => {
+      const lead = await getLead(ctx.db, input.id);
+      if (!lead) throw new TRPCError({ code: 'NOT_FOUND', message: `Lead ${input.id} not found.` });
+      return aiSummaryFor(ctx.db, ctx.ai ?? AI_OFF, lead, ctx.now(), false);
+    }),
+
+    /**
+     * Generates an AI summary (or returns the saved one if the lead hasn't changed).
+     * The browser sends only the lead ID: the server loads the lead and decides what is sent.
+     */
+    generateSummary: procedure.input(z.object({ id: leadId })).mutation(async ({ ctx, input }) => {
+      const lead = await getLead(ctx.db, input.id);
+      if (!lead) throw new TRPCError({ code: 'NOT_FOUND', message: `Lead ${input.id} not found.` });
+      return aiSummaryFor(ctx.db, ctx.ai ?? AI_OFF, lead, ctx.now(), true);
     }),
   }),
 });

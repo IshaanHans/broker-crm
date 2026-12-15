@@ -5,4 +5,7 @@ dist
 *.tsbuildinfo
 # Local PGlite database
 server/.data
+# Secrets: never committed. (.env.api has no secrets and is committed.)
 .env
+.env.local
+.env.*.local

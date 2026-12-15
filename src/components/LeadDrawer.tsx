@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { AiSummaryResult } from '../../server/ai/service';
 import { useStore } from '../store';
 import { PIPELINE_STAGES, isOpenStage, type Lead } from '../types';
 import { dateLabel, money } from '../lib/format';
@@ -105,7 +106,7 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
         </header>
 
         <div className="space-y-6 px-6 py-5">
-          <ClientSummaryCard summary={summariseLead(lead, today)} />
+          <ClientSummaryCard lead={lead} summary={summariseLead(lead, today)} />
 
           <div className={`flex gap-3 rounded-lg p-3 text-sm ${stale ? 'bg-alert-50 text-alert' : 'bg-brand-50 text-brand'}`}>
             <Icon name={stale ? 'alert' : 'arrow'} className="mt-0.5 size-4 shrink-0" />
@@ -218,23 +219,74 @@ const COVER_CHIP: Record<CoverSuggestion['status'], { className: string; suffix:
   suggested: { className: 'border-line bg-canvas text-muted', suffix: 'Suggested' },
 };
 
-const FLAG_STYLE: Record<SummaryFlag['tone'], { className: string; icon: string }> = {
+const FLAG_STYLE: Record<SummaryFlag['tone'] | 'warning', { className: string; icon: string }> = {
   positive: { className: 'text-signed', icon: 'arrow' },
   info: { className: 'text-brand', icon: 'arrow' },
+  warning: { className: 'text-alert', icon: 'alert' },
 };
 
-function ClientSummaryCard({ summary }: { summary: ClientSummary }) {
+type AiState = { phase: 'idle' | 'loading' | 'generating' } | { phase: 'result'; result: AiSummaryResult };
+
+/** API mode: loads a saved AI summary for the lead, and generates one on request. */
+function useAiSummary(lead: Lead) {
+  const { ai } = useStore();
+  const [state, setState] = useState<AiState>({ phase: 'idle' });
+  const [showRules, setShowRules] = useState(false);
+
+  // Any change to the lead may make the saved summary out of date, so look again.
+  useEffect(() => {
+    if (!ai) return;
+    let current = true;
+    setState({ phase: 'loading' });
+    ai.saved(lead.id).then(
+      (result) => current && setState({ phase: 'result', result }),
+      () => current && setState({ phase: 'idle' }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [ai, lead]);
+
+  const generate = async () => {
+    if (!ai) return;
+    setState({ phase: 'generating' });
+    setShowRules(false);
+    try {
+      setState({ phase: 'result', result: await ai.generate(lead.id) });
+    } catch (e) {
+      setState({ phase: 'result', result: { status: 'unavailable', reason: 'failed', message: e instanceof Error ? e.message : String(e) } });
+    }
+  };
+  return { enabled: !!ai, state, generate, showRules, setShowRules };
+}
+
+const MODEL_NAME: Record<string, string> = { 'claude-haiku-5-5': 'Claude Haiku 5.5' };
+
+function ClientSummaryCard({ lead, summary }: { lead: Lead; summary: ClientSummary }) {
   const band = REVENUE_BANDS.find((b) => b.band === summary.revenueBand)!;
+  const ai = useAiSummary(lead);
+  const result = ai.state.phase === 'result' ? ai.state.result : null;
+  const aiSummary = result?.status === 'ready' && !ai.showRules ? result : null;
+  const flags = aiSummary ? aiSummary.summary.flags : summary.flags;
+
   return (
     <section className="rounded-lg border border-line p-4" aria-label="Client summary">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="eyebrow">Client summary</h3>
+        <h3 className="eyebrow flex items-center gap-2">
+          Client summary
+          {aiSummary && <span className="rounded bg-accent/25 px-1.5 py-px text-[10px] font-semibold tracking-wide text-ink normal-case">AI</span>}
+        </h3>
         <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand">
           {summary.revenueBand} revenue · {band.label}
         </span>
       </div>
 
-      <p className="mt-2 text-sm text-ink">{summary.text}</p>
+      <p className="mt-2 text-sm text-ink">{aiSummary ? aiSummary.summary.summary : summary.text}</p>
+      {aiSummary && (
+        <p className="mt-2 text-sm">
+          <span className="font-medium">Suggested next step:</span> {aiSummary.summary.nextStep}
+        </p>
+      )}
 
       <div className="mt-3">
         <p className="text-xs text-muted">Covers for this industry</p>
@@ -248,7 +300,7 @@ function ClientSummaryCard({ summary }: { summary: ClientSummary }) {
       </div>
 
       <ul className="mt-3 space-y-1">
-        {summary.flags.map((f) => (
+        {flags.map((f) => (
           <li key={f.text} className={`flex items-start gap-2 text-sm font-medium ${FLAG_STYLE[f.tone].className}`}>
             <Icon name={FLAG_STYLE[f.tone].icon} className="mt-0.5 size-4 shrink-0" />
             {f.text}
@@ -256,9 +308,42 @@ function ClientSummaryCard({ summary }: { summary: ClientSummary }) {
         ))}
       </ul>
 
-      <p className="mt-3 border-t border-line pt-2 text-xs text-muted">
-        Generated from lead data with rules. In production this would use the Claude API.
-      </p>
+      <div className="mt-3 space-y-1.5 border-t border-line pt-2 text-xs text-muted">
+        {aiSummary ? (
+          <p>
+            Written by {MODEL_NAME[aiSummary.model] ?? aiSummary.model} from the lead&rsquo;s details, with no names or contact details sent. Check it
+            before relying on it.{' '}
+            <button className="font-medium text-brand hover:underline" onClick={() => ai.setShowRules(true)}>
+              Show the rule-based summary
+            </button>
+          </p>
+        ) : (
+          <>
+            <p>
+              Generated from lead data with rules.
+              {!ai.enabled && ' In production this would use the Claude API.'}
+            </p>
+            {ai.enabled && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {result?.status === 'ready' ? (
+                  <button className="font-medium text-brand hover:underline" onClick={() => ai.setShowRules(false)}>
+                    Show the AI summary
+                  </button>
+                ) : (
+                  <button
+                    className="btn btn-ghost px-2.5 py-1 text-xs"
+                    onClick={() => void ai.generate()}
+                    disabled={ai.state.phase === 'generating' || ai.state.phase === 'loading'}
+                  >
+                    {ai.state.phase === 'generating' ? 'Writing the summary…' : 'Generate AI summary'}
+                  </button>
+                )}
+                {result?.status === 'unavailable' && <span className="text-alert">{result.message}</span>}
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 }

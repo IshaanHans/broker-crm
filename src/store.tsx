@@ -5,6 +5,7 @@ import { toISODate } from './lib/metrics';
 import { createApi, type Api } from './lib/api';
 import { moveLead, newLead, nextLeadId, reassignLead, type ChangeResult, type MoveInput, type NewLeadInput } from '../shared/leadOps';
 import type { Activity, Lead, Viewer } from './types';
+import type { AiSummaryResult } from '../server/ai/service';
 
 /**
  * Where the leads live:
@@ -122,6 +123,8 @@ interface Store extends State {
   reset: () => Promise<void>;
   /** API mode: load the leads from the server again. */
   reload: () => Promise<void>;
+  /** API mode only (null in the browser-only demo): AI summaries, generated on the server. */
+  ai: { saved: (id: string) => Promise<AiSummaryResult>; generate: (id: string) => Promise<AiSummaryResult> } | null;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -224,6 +227,9 @@ export function StoreProvider({ children, apiUrl = API_URL }: { children: ReactN
         dispatch({ type: 'reset' });
       },
       reload,
+      ai: api
+        ? { saved: (id) => api.ai.summary.query({ id }), generate: (id) => api.ai.generateSummary.mutate({ id }) }
+        : null,
     };
   }, [state, sync, notice, api, save, reload]);
 

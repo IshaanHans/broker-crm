@@ -3,13 +3,14 @@
  * index.ts starts it for real; the tests start it on a spare port.
  */
 import { createHTTPServer } from '@trpc/server/adapters/standalone';
+import type { AiConfig } from './ai/service';
 import type { Db } from './db/client';
 import { appRouter } from './router';
 
-export function createApiServer({ db, allowedOrigins, now = () => new Date() }: { db: Db; allowedOrigins: string[]; now?: () => Date }) {
+export function createApiServer({ db, allowedOrigins, now = () => new Date(), ai }: { db: Db; allowedOrigins: string[]; now?: () => Date; ai?: AiConfig }) {
   return createHTTPServer({
     router: appRouter,
-    createContext: () => ({ db, now }),
+    createContext: () => ({ db, now, ai }),
     // Allows CSV imports of a few thousand leads; larger bodies are refused.
     maxBodySize: 6 * 1024 * 1024,
     // Browsers only let the listed sites read responses (CORS).
