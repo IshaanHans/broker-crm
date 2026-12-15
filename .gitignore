@@ -15,3 +15,5 @@ server/.data
 # Python environment for scripts/make-xlsx-fixtures.py
 .venv-xlsx/
 .neon
+# Private local notes (IDs, addresses) kept out of the public repo
+NOTES.local.md

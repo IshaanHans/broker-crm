@@ -292,21 +292,31 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
   - First run, 2026-12-16: deployed, and the public log hides the token and Azure IDs.
   - A cold start can take up to ~2.5 min (image pull plus 0.25 CPU). Meanwhile the API returns
     503 and the app shows "Couldn't load the leads" with Try again.
-- **Database on Neon (2026-12-16):**
-  - Neon project `broad-queen-00963152` (org `org-curly-unit-64140291`), free plan, AWS Sydney,
-    branch `production`.
-  - The repo was linked with `npx neon@latest init` (the global npm install needs sudo, so use
-    npx). That added `neon.ts`, `@neon/config` and `@neon/env`, and `.neon` (git-ignored).
-  - `.env` has `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` and `NEON_*`. **Local `dev:server`
-    therefore uses the same Neon database as Azure.** Remove `DATABASE_URL` from `.env` for local
-    PGlite.
-  - Azure: the secret `database-url` holds the pooled URL, which the user copied from `.env` with
-    the same one-liner as the key. The app has `DATABASE_URL=secretref:database-url`.
-  - Verified: startup logs "(Postgres)", Azure and the Mac see the same data, and a note survived a
-    new container. Migrations ran on the first connection from the Mac.
+- **Database on Neon (2026-12-16):** one Neon project on the free plan, AWS Sydney. The project and
+  org IDs are in `.neon` and in `NOTES.local.md`, both git-ignored; keep them out of public files.
+  - **Two branches:**
+    - `production` (the default) is used by **Azure only**.
+    - `dev` is used by the **laptop only**. It was copied from production on 2026-12-16, and
+      `neon.ts` exempts it from the 7-day expiry.
+    - `.neon` pins `dev`, and `.env` holds dev's `DATABASE_URL` (written by
+      `neon checkout dev --create`; nothing was pasted).
+    - Tested: a note added locally didn't appear on Azure.
+  - **Never point local work at production.** `neon checkout <branch>` rewrites `.env`, so check
+    `.neon` says `dev` before running the API locally. To refresh dev from production, use Neon's
+    branch reset (see the neon-postgres skill), or delete and recreate the branch.
+  - **SQL from the CLI, without printing a URL:**
+    `DATABASE_URL="$(npx neon@latest connection-string <branch>)" node script.mjs`.
+    `psql` isn't installed. Strip `sslmode` in the script and keep `rejectUnauthorized: true`.
+  - **Setup:** linked with `npx neon@latest init` (the global npm install needs sudo, so use npx).
+    That added `neon.ts` and the `@neon/config` and `@neon/env` packages.
+  - **Azure:** the secret `database-url` holds production's pooled URL (copied by the user from
+    `.env` while it still pointed at production). The app has
+    `DATABASE_URL=secretref:database-url`.
+  - Verified: startup logs "(Postgres)", and a note survived a new container. Test notes were later
+    deleted from production with a targeted DELETE, not a reset.
   - Free plan: 1 GB, 100 CU-hours/month, sleeps after 5 min, only 6 h of restore history.
-  - Resume wording: "Drizzle ORM on Neon serverless Postgres (Sydney); API on Azure Container
-    Apps". Don't claim Azure Database for PostgreSQL.
+  - Resume wording: "Drizzle ORM on Neon serverless Postgres (Sydney), with separate dev and
+    production branches; API on Azure Container Apps". Don't claim Azure Database for PostgreSQL.
 - **Deploying the API:** the image workflow only publishes; it doesn't deploy. Azure reused a cached
   `:latest`, so always pin the commit's tag:
   `az containerapp update -n broker-crm-api -g broker-crm --image ghcr.io/ishaanhans/broker-crm-api:sha-<full commit sha>`.
