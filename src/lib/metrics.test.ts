@@ -11,10 +11,11 @@ const lead = (over: Partial<Lead>): Lead => ({ ...leads[0], ...over });
 describe('summarise', () => {
   const s = summarise(leads, today);
 
-  it('counts every lead once across the four stages', () => {
+  it('counts every lead once across the stages', () => {
     expect(s.total).toBe(100);
     expect(Object.values(s.byStage).reduce((a, b) => a + b, 0)).toBe(100);
-    expect(s.byStage).toEqual({ Cold: 31, 'Outbound Sent': 28, 'Quote Sent': 16, Signed: 25 });
+    expect(s.byStage).toEqual({ Cold: 31, 'Outbound Sent': 28, 'Quote Sent': 16, Signed: 25, Lost: 0 });
+    expect(s.open).toBe(75);
   });
 
   it('separates bound premium (signed) from open pipeline (quoted)', () => {
@@ -42,6 +43,33 @@ describe('stale leads', () => {
     expect(isStale(lead({ status: 'Quote Sent', statusChangedDate: '2026-11-29' }), today)).toBe(true);
     expect(isStale(lead({ status: 'Quote Sent', statusChangedDate: '2026-12-01' }), today)).toBe(false);
     expect(isStale(lead({ status: 'Signed', statusChangedDate: '2026-01-01' }), today)).toBe(false);
+  });
+
+  it('never flags a lost lead', () => {
+    expect(isStale(lead({ status: 'Lost', statusChangedDate: '2026-01-01', lostFrom: 'Quote Sent' }), today)).toBe(false);
+  });
+});
+
+describe('lost leads', () => {
+  const mixed = [
+    lead({ status: 'Signed' }),
+    lead({ status: 'Quote Sent' }),
+    lead({ status: 'Lost', lostFrom: 'Quote Sent' }),
+    lead({ status: 'Lost', lostFrom: 'Cold' }),
+    lead({ status: 'Lost', lostFrom: null }), // e.g. imported without a stage: counts as lost at Cold
+  ];
+
+  it('count a quote lost against the win rate, but not leads lost before a quote', () => {
+    const m = summarise(mixed, today);
+    expect(m.quoteWinRate).toBeCloseTo(1 / 3);
+    expect(m.lost).toBe(3);
+    expect(m.open).toBe(1);
+  });
+
+  it('count in the funnel up to the stage they were lost at', () => {
+    const f = funnel(mixed);
+    expect(f.map((r) => r.reached)).toEqual([5, 3, 3, 1]);
+    expect(f.map((r) => r.lost)).toEqual([2, 0, 1, 0]);
   });
 });
 

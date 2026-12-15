@@ -7,6 +7,7 @@ export const STAGE_STYLE: Record<Stage, { text: string; bg: string; dot: string;
   'Outbound Sent': { text: 'text-outbound', bg: 'bg-outbound-50', dot: 'bg-outbound', bar: '#3b6fd1' },
   'Quote Sent': { text: 'text-quote', bg: 'bg-quote-50', dot: 'bg-quote', bar: '#c7821a' },
   Signed: { text: 'text-signed', bg: 'bg-signed-50', dot: 'bg-signed', bar: '#1f8a5b' },
+  Lost: { text: 'text-lost', bg: 'bg-lost-50', dot: 'bg-lost', bar: '#9b4a5a' },
 };
 
 export function StageBadge({ stage }: { stage: Stage }) {
@@ -105,6 +106,7 @@ const ICONS: Record<string, string> = {
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-4.3-4.3',
   plus: 'M12 5v14M5 12h14',
   download: 'M12 4v11m0 0l-4-4m4 4l4-4M5 20h14',
+  upload: 'M12 15V4m0 0L8 8m4-4l4 4M5 20h14',
   mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
   phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2',
   pin: 'M12 21s-7-6.2-7-11a7 7 0 1114 0c0 4.8-7 11-7 11zM12 12a2 2 0 100-4 2 2 0 000 4z',

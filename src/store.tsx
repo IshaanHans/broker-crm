@@ -1,10 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
-import seed from './data/leads.json';
+import { generateSampleLeads } from '../shared/sampleLeads';
 import { toISODate } from './lib/metrics';
-import type { Activity, Lead, Stage, Viewer } from './types';
+import { isOpenStage, type Activity, type Lead, type Stage, type Viewer } from './types';
 
-const STORAGE_KEY = 'broker-crm-demo:v1';
-const SEED = seed as Lead[];
+// v2: the sample data changed, so changes saved against the old data are not loaded.
+const STORAGE_KEY = 'broker-crm-demo:v2';
+
+/** The demo's sample leads, dated relative to today so they never go stale. */
+export const sampleLeads = () => generateSampleLeads({ asOf: new Date() });
 
 interface State {
   leads: Lead[];
@@ -12,11 +15,12 @@ interface State {
 }
 
 type Action =
-  | { type: 'move'; id: string; status: Stage; insuranceType?: string | null; premium?: number | null }
+  | { type: 'move'; id: string; status: Stage; insuranceType?: string | null; premium?: number | null; lostReason?: string }
   | { type: 'update'; id: string; changes: Partial<Lead> }
   | { type: 'reassign'; id: string; broker: string }
   | { type: 'note'; id: string; text: string }
   | { type: 'add'; lead: Lead }
+  | { type: 'replace'; leads: Lead[] }
   | { type: 'viewer'; viewer: Viewer }
   | { type: 'reset' };
 
@@ -37,17 +41,34 @@ export function reducer(state: State, action: Action): State {
     case 'move':
       return patch(action.id, (l) => {
         if (l.status === action.status) return l;
+        // Only open leads can be lost: a signed client who leaves is a cancellation, not a lost lead.
+        if (action.status === 'Lost' && !isOpenStage(l.status)) return l;
         const today = toISODate(new Date());
         const insuranceType = action.insuranceType !== undefined ? action.insuranceType : l.insuranceType;
         const premium = action.premium !== undefined ? action.premium : l.premium;
+        const { lostFrom: _lostFrom, lostReason: _lostReason, ...rest } = l;
+        if (action.status === 'Lost') {
+          const reason = action.lostReason ?? null;
+          return {
+            ...rest,
+            status: 'Lost',
+            statusChangedDate: today,
+            signedDate: null,
+            insuranceType,
+            premium,
+            lostFrom: isOpenStage(l.status) ? l.status : null,
+            lostReason: reason,
+            activity: log(l, 'status', `Marked as lost at ${l.status}${reason ? `: ${reason}` : ''}`),
+          };
+        }
         return {
-          ...l,
+          ...rest,
           status: action.status,
           statusChangedDate: today,
           signedDate: action.status === 'Signed' ? today : null,
           insuranceType,
           premium,
-          activity: log(l, 'status', `Moved from ${l.status} to ${action.status}`),
+          activity: log(l, 'status', l.status === 'Lost' ? `Reopened at ${action.status}` : `Moved from ${l.status} to ${action.status}`),
         };
       });
     case 'update':
@@ -62,11 +83,14 @@ export function reducer(state: State, action: Action): State {
       return patch(action.id, (l) => ({ ...l, activity: log(l, 'note', action.text) }));
     case 'add':
       return { ...state, leads: [{ ...action.lead, activity: log(action.lead, 'created', 'Lead created') }, ...state.leads] };
+    case 'replace':
+      // An imported file replaces every lead; the management view shows all of them.
+      return { leads: action.leads, viewer: 'all' };
     case 'viewer':
       return { ...state, viewer: action.viewer };
     case 'reset':
       // Back to the original data and the management view, as on a first visit.
-      return { leads: SEED, viewer: 'all' };
+      return { leads: sampleLeads(), viewer: 'all' };
   }
 }
 
@@ -81,7 +105,7 @@ export function load(): State {
   } catch {
     /* storage unavailable or corrupt: fall back to the seed data */
   }
-  return { leads: SEED, viewer: 'all' };
+  return { leads: sampleLeads(), viewer: 'all' };
 }
 
 interface Store extends State {
@@ -108,7 +132,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [state.leads]);
 
   const value = useMemo<Store>(() => {
-    const brokers = [...new Set(SEED.map((l) => l.broker).concat(state.leads.map((l) => l.broker)))].sort();
+    const brokers = [...new Set(state.leads.map((l) => l.broker))].sort();
     return {
       ...state,
       dispatch,

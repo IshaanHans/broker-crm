@@ -4,11 +4,12 @@
  * Everything here is derived from the lead's own fields with fixed rules: there are no API
  * calls. In production this would be generated server-side with the Claude API (see README).
  */
-import { INSURANCE_TYPES, type Lead } from '../types';
+import { isOpenStage, type Lead } from '../types';
+import { typicalCovers, type Cover } from '../../shared/industries';
 import { moneyShort } from './format';
 import { STALE_AFTER_DAYS, daysBetween, daysInStage } from './metrics';
 
-export type Cover = (typeof INSURANCE_TYPES)[number];
+export type { Cover };
 export type RevenueBand = 'Micro' | 'Small' | 'Medium' | 'Large';
 
 export interface CoverSuggestion {
@@ -29,10 +30,6 @@ export interface ClientSummary {
   flags: SummaryFlag[];
 }
 
-const PI: Cover = 'Professional Indemnity';
-const PPL: Cover = 'Public & Products Liability';
-const GP: Cover = 'General Property';
-
 /** Revenue bands, lower bound inclusive: Micro <$250k, Small $250k–$2M, Medium $2M–$10M, Large $10M+. */
 export const REVENUE_BANDS: { band: RevenueBand; min: number; label: string }[] = [
   { band: 'Large', min: 10_000_000, label: '$10M+' },
@@ -45,37 +42,8 @@ export function revenueBand(annualRevenue: number): RevenueBand {
   return REVENUE_BANDS.find((b) => annualRevenue >= b.min)!.band;
 }
 
-/** Typical covers for each industry in the data. */
-const INDUSTRY_COVERS: Record<string, Cover[]> = {
-  // Advice-based work: the main risk is a claim over professional advice or services.
-  'Professional Services': [PI],
-  'IT & Technology': [PI],
-  // Advice plus clients or the public on site.
-  'Healthcare & Allied Health': [PI, PPL],
-  'Education & Training': [PI, PPL],
-  'Real Estate': [PI, PPL],
-  // Physical work, stock, equipment or premises.
-  Construction: [PPL, GP],
-  'Trades (Plumbing/Electrical)': [PPL, GP],
-  Manufacturing: [PPL, GP],
-  'Transport & Logistics': [PPL, GP],
-  Agriculture: [PPL, GP],
-  // Retail and hospitality-type: customers on premises, stock and fit-out.
-  Retail: [PPL, GP],
-  'Beauty & Wellness': [PPL, GP],
-  'Events & Entertainment': [PPL, GP],
-};
-
-/** Fallback for industries typed into the New lead form that aren't in the map above. */
-function coversByKeyword(industry: string): Cover[] {
-  const s = industry.toLowerCase();
-  if (/(professional|consult|it\b|tech|software|account|legal|financ)/.test(s)) return [PI];
-  if (/(health|medical|education|training|real estate)/.test(s)) return [PI, PPL];
-  return [PPL, GP];
-}
-
 export function suggestedCovers(lead: Lead): CoverSuggestion[] {
-  const typical = INDUSTRY_COVERS[lead.industry] ?? coversByKeyword(lead.industry);
+  const typical = typicalCovers(lead.industry);
   const current = lead.insuranceType as Cover | null;
   const currentStatus = lead.status === 'Signed' ? 'held' : lead.status === 'Quote Sent' ? 'quoted' : null;
 
@@ -114,6 +82,11 @@ function statusSentence(lead: Lead, days: number, today: Date): string {
       const after = toSign == null ? 'Signed' : `Signed ${plural(toSign, 'day', 'days')} after the lead came in`;
       return policy ? `${after}, with ${policy} bound.` : `${after}.`;
     }
+    case 'Lost': {
+      const where = lead.lostFrom === 'Quote Sent' && policy ? `after a ${policy} quote` : lead.lostFrom ? `at ${lead.lostFrom}` : null;
+      const why = lead.lostReason ? ` (${lead.lostReason.toLowerCase()})` : '';
+      return `Lost ${ago(days)}${where ? ` ${where}` : ''}${why}.`;
+    }
   }
 }
 
@@ -121,8 +94,8 @@ function flagsFor(lead: Lead, band: RevenueBand, covers: CoverSuggestion[], days
   // Overdue follow-ups are not flagged here: the drawer's "Next step" box already warns about them.
   const flags: SummaryFlag[] = [];
 
-  // 1. Value.
-  if (band === 'Medium' || band === 'Large') {
+  // 1. Value. Not for lost leads: there is nothing to win now.
+  if ((band === 'Medium' || band === 'Large') && lead.status !== 'Lost') {
     flags.push({
       tone: 'positive',
       text: lead.status === 'Signed' ? `Key account: ${band} revenue band` : `High-value prospect: ${band} revenue band`,
@@ -137,12 +110,15 @@ function flagsFor(lead: Lead, band: RevenueBand, covers: CoverSuggestion[], days
 
   // Always give the broker at least one line. Overdue leads get a neutral line, never "on track".
   if (!flags.length) {
-    const overdue = lead.status !== 'Signed' && days > STALE_AFTER_DAYS[lead.status];
+    const overdue = isOpenStage(lead.status) && days > STALE_AFTER_DAYS[lead.status];
     const text = {
       Cold: overdue ? 'No contact made yet' : 'New lead: ready for first contact',
       'Outbound Sent': overdue ? 'Awaiting a reply to outreach' : `On track: outreach sent ${ago(days)}`,
       'Quote Sent': overdue ? "Quote open: awaiting the client's decision" : `Quote open: within the ${STALE_AFTER_DAYS['Quote Sent']}-day follow-up window`,
       Signed: 'Covered for the typical risks in this industry',
+      Lost: lead.lostReason === 'Already covered' || lead.lostReason === 'Went with another broker'
+        ? 'Win-back: check in before their current policy renews'
+        : 'Closed: no further action planned',
     }[lead.status];
     flags.push({ tone: 'info', text });
   }

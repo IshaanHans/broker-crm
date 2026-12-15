@@ -7,6 +7,7 @@ import { navigate, type Route } from '../lib/router';
 import { useLeadActions } from '../components/LeadActions';
 import { BrokerAvatar, Empty, Icon, Modal, StageBadge } from '../components/ui';
 import { PageHeader } from './Dashboard';
+import { leadsToCsv, parseLeadsCsv, type CsvImportResult } from '../../shared/csv';
 
 type SortKey = 'clientName' | 'industry' | 'state' | 'broker' | 'status' | 'premium' | 'createdDate' | 'days';
 
@@ -16,6 +17,7 @@ export function Leads({ route }: { route: Route }) {
   const p = route.params;
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'createdDate', dir: -1 });
 
   // Filters live in the URL so dashboard links can deep-link into a filtered list.
@@ -89,6 +91,9 @@ export function Leads({ route }: { route: Route }) {
             <button className="btn btn-ghost" onClick={() => exportCsv(rows)}>
               <Icon name="download" /> Export CSV
             </button>
+            <button className="btn btn-ghost" onClick={() => setImporting(true)}>
+              <Icon name="upload" /> Import CSV
+            </button>
             <button className="btn btn-primary" onClick={() => setAdding(true)}>
               <Icon name="plus" /> New lead
             </button>
@@ -161,7 +166,7 @@ export function Leads({ route }: { route: Route }) {
                     <td className="px-3 py-2.5 text-right">
                       {l.premium != null ? (
                         <span title={l.insuranceType ?? undefined}>
-                          <span className="font-medium">{moneyShort(l.premium)}</span>
+                          <span className={l.status === 'Lost' ? 'text-muted line-through' : 'font-medium'}>{moneyShort(l.premium)}</span>
                           {l.status === 'Quote Sent' && <span className="ml-1 text-xs text-muted">quoted</span>}
                         </span>
                       ) : (
@@ -170,7 +175,7 @@ export function Leads({ route }: { route: Route }) {
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-muted">{dateLabel(l.createdDate)}</td>
                     <td className="px-3 py-2.5 text-right">
-                      {l.status === 'Signed' ? (
+                      {l.status === 'Signed' || l.status === 'Lost' ? (
                         <span className="text-muted">—</span>
                       ) : (
                         <span className={stale ? 'rounded-full bg-alert-50 px-2 py-0.5 text-xs font-medium text-alert' : 'text-muted'}>{days}d</span>
@@ -185,6 +190,7 @@ export function Leads({ route }: { route: Route }) {
       </div>
 
       {adding && <NewLeadDialog onClose={() => setAdding(false)} />}
+      {importing && <ImportDialog onClose={() => setImporting(false)} />}
     </div>
   );
 }
@@ -206,32 +212,79 @@ function FilterSelect({ label, value, onChange, options }: { label: string; valu
 }
 
 function exportCsv(rows: Lead[]) {
-  const cols: [string, (l: Lead) => string | number | null][] = [
-    ['Lead ID', (l) => l.id],
-    ['Client Name', (l) => l.clientName],
-    ['Entity Type', (l) => l.entityType],
-    ['Contact Name', (l) => l.contactName],
-    ['Contact Email', (l) => l.contactEmail],
-    ['Contact Phone', (l) => l.contactPhone],
-    ['City', (l) => l.city],
-    ['State', (l) => l.state],
-    ['Industry', (l) => l.industry],
-    ['Broker Name', (l) => l.broker],
-    ['Lead Status', (l) => l.status],
-    ['Date Created', (l) => l.createdDate],
-    ['Status Changed Date', (l) => l.statusChangedDate],
-    ['Signed Date', (l) => l.signedDate],
-    ['Insurance Type', (l) => l.insuranceType],
-    ['Premium (AUD)', (l) => l.premium],
-  ];
-  const esc = (v: string | number | null) => (v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-  const csv = [cols.map((c) => c[0]).join(','), ...rows.map((l) => cols.map(([, f]) => esc(f(l))).join(','))].join('\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  const url = URL.createObjectURL(new Blob([leadsToCsv(rows)], { type: 'text/csv' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = `leads-${toISODate(new Date())}.csv`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** Reads a CSV, shows what will be loaded and which rows were skipped, then replaces the data on confirm. */
+function ImportDialog({ onClose }: { onClose: () => void }) {
+  const { dispatch, leads } = useStore();
+  const [file, setFile] = useState<{ name: string; result: CsvImportResult } | null>(null);
+
+  const read = async (f: File | undefined) => {
+    if (!f) return;
+    setFile({ name: f.name, result: parseLeadsCsv(await f.text()) });
+  };
+
+  const result = file?.result;
+  const brokerCount = result ? new Set(result.leads.map((l) => l.broker)).size : 0;
+
+  return (
+    <Modal title="Import leads from CSV" onClose={onClose} width="max-w-lg">
+      <div className="space-y-4 text-sm">
+        <p className="text-muted">
+          Replaces all {leads.length} current leads with the leads in the file. Use the same columns as Export CSV.
+          Reset demo data brings the sample back.
+        </p>
+        <input
+          type="file"
+          accept=".csv,text/csv"
+          aria-label="CSV file"
+          className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:font-medium file:text-brand"
+          onChange={(e) => read(e.target.files?.[0])}
+        />
+        {result && (
+          <div className="space-y-2">
+            <p>
+              <span className="font-semibold">{result.leads.length}</span> leads from {file!.name}
+              {result.leads.length > 0 && ` · ${brokerCount} broker${brokerCount === 1 ? '' : 's'}`}
+            </p>
+            {result.errors.length > 0 && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+                <p className="font-medium">
+                  {result.errors.length} problem{result.errors.length === 1 ? '' : 's'}
+                  {result.leads.length > 0 ? ', these rows will be skipped:' : ':'}
+                </p>
+                <ul className="mt-1 max-h-40 list-disc space-y-0.5 overflow-y-auto pl-5">
+                  {result.errors.map((e) => (
+                    <li key={e}>{e}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!result?.leads.length}
+            onClick={() => {
+              dispatch({ type: 'replace', leads: result!.leads });
+              onClose();
+            }}
+          >
+            Replace {result?.leads.length || ''} leads
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
 }
 
 const STATES = ['ACT', 'NSW', 'NT', 'QLD', 'SA', 'TAS', 'VIC', 'WA'];

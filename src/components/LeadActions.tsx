@@ -1,13 +1,13 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { useStore } from '../store';
-import { INSURANCE_TYPES, type Lead, type Stage } from '../types';
+import { INSURANCE_TYPES, LOST_REASONS, isOpenStage, type Lead, type Stage } from '../types';
 import { money } from '../lib/format';
 import { LeadDrawer } from './LeadDrawer';
 import { Modal, StageBadge } from './ui';
 
 interface LeadActions {
   openLead: (id: string) => void;
-  /** Move a lead, asking for policy details first when moving to Quote Sent or Signed. */
+  /** Move a lead, asking for policy details first when moving to Quote Sent or Signed, and for a reason when it's lost. */
   requestMove: (lead: Lead, to: Stage) => void;
 }
 
@@ -21,7 +21,9 @@ export function LeadActionsProvider({ children }: { children: ReactNode }) {
   const requestMove = useCallback(
     (lead: Lead, to: Stage) => {
       if (lead.status === to) return;
-      if (to === 'Quote Sent' || to === 'Signed') setPending({ lead, to });
+      // Only open leads can be lost.
+      if (to === 'Lost' && !isOpenStage(lead.status)) return;
+      if (to === 'Quote Sent' || to === 'Signed' || to === 'Lost') setPending({ lead, to });
       else dispatch({ type: 'move', id: lead.id, status: to });
     },
     [dispatch],
@@ -34,7 +36,17 @@ export function LeadActionsProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={{ openLead, requestMove }}>
       {children}
       {lead && <LeadDrawer lead={lead} onClose={() => setOpenId(null)} />}
-      {pending && (
+      {pending?.to === 'Lost' && (
+        <LostDialog
+          lead={pending.lead}
+          onCancel={() => setPending(null)}
+          onConfirm={(lostReason) => {
+            dispatch({ type: 'move', id: pending.lead.id, status: 'Lost', lostReason });
+            setPending(null);
+          }}
+        />
+      )}
+      {pending && pending.to !== 'Lost' && (
         <PolicyDialog
           lead={pending.lead}
           to={pending.to}
@@ -117,6 +129,49 @@ function PolicyDialog({
           <button type="submit" className="btn btn-primary" disabled={!valid}>
             {signing ? 'Mark as signed' : 'Save quote'}
           </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function LostDialog({ lead, onCancel, onConfirm }: { lead: Lead; onCancel: () => void; onConfirm: (reason: string) => void }) {
+  const [reason, setReason] = useState('');
+  return (
+    <Modal title="Mark as lost" onClose={onCancel}>
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (reason) onConfirm(reason);
+        }}
+      >
+        <div className="flex items-center gap-2 text-sm text-muted">
+          <span className="font-medium text-ink">{lead.clientName}</span>
+          <StageBadge stage={lead.status} />
+          <span>→</span>
+          <StageBadge stage="Lost" />
+        </div>
+        <fieldset>
+          <legend className="label">Why was it lost?</legend>
+          <div className="mt-1 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {LOST_REASONS.map((r) => (
+              <label
+                key={r}
+                className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition ${
+                  reason === r ? 'border-lost/40 bg-lost-50 font-medium text-lost' : 'border-line hover:bg-canvas'
+                }`}
+              >
+                <input type="radio" name="lost-reason" value={r} checked={reason === r} onChange={() => setReason(r)} className="accent-current" />
+                {r}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <p className="text-xs text-muted">Lost leads leave the pipeline but stay in the data. Move one back to any stage to reopen it.</p>
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" className="btn btn-ghost" onClick={onCancel}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={!reason}>Mark as lost</button>
         </div>
       </form>
     </Modal>

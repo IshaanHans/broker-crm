@@ -139,3 +139,19 @@ describe('revenueBand', () => {
     expect(revenueBand(revenue)).toBe(band);
   });
 });
+
+describe('summariseLead for lost leads', () => {
+  it('says where and why the lead was lost, without a value flag', () => {
+    const s = summariseLead(
+      { ...base, status: 'Lost', statusChangedDate: '2026-12-04', lostFrom: 'Quote Sent', lostReason: 'Price', insuranceType: 'Professional Indemnity', premium: 4200 },
+      today,
+    );
+    expect(s.text).toContain('Lost 10 days ago after a $4.2k Professional Indemnity quote (price).');
+    expect(s.flags).toEqual([{ tone: 'info', text: 'Closed: no further action planned' }]);
+  });
+
+  it('suggests a win-back when the client went elsewhere', () => {
+    const s = summariseLead({ ...base, status: 'Lost', lostFrom: 'Outbound Sent', lostReason: 'Went with another broker' }, today);
+    expect(s.flags.map((f) => f.text)).toEqual(['Win-back: check in before their current policy renews']);
+  });
+});

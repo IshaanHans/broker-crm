@@ -12,10 +12,11 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { useStore } from '../store';
-import { STAGES, type Lead, type Stage } from '../types';
+import { PIPELINE_STAGES, isOpenStage, type Lead, type Stage } from '../types';
 import { daysInStage, isStale } from '../lib/metrics';
 import { moneyShort } from '../lib/format';
 import { useLeadActions } from '../components/LeadActions';
+import { navigate } from '../lib/router';
 import { BrokerAvatar, Icon, STAGE_STYLE } from '../components/ui';
 import { PageHeader } from './Dashboard';
 
@@ -50,7 +51,7 @@ export function Pipeline() {
     );
   }, [visibleLeads, broker, query, followUpOnly, today]);
 
-  const columns = STAGES.map((stage) => {
+  const columns = PIPELINE_STAGES.map((stage) => {
     const items = leads
       .filter((l) => l.status === stage)
       .sort((a, b) => (stage === 'Signed' ? b.statusChangedDate.localeCompare(a.statusChangedDate) : a.statusChangedDate.localeCompare(b.statusChangedDate)));
@@ -58,6 +59,7 @@ export function Pipeline() {
   });
 
   const active = activeId ? leads.find((l) => l.id === activeId) : undefined;
+  const lostCount = leads.filter((l) => l.status === 'Lost').length;
 
   function onDragEnd(e: DragEndEvent) {
     setActiveId(null);
@@ -70,7 +72,19 @@ export function Pipeline() {
     <div className="flex h-full flex-col gap-4">
       <PageHeader
         title="Pipeline"
-        sub="Drag a lead to move it to the next stage. Oldest leads sit at the top of each column."
+        sub={
+          <>
+            Drag a lead to move it to the next stage. Oldest leads sit at the top of each column.
+            {lostCount > 0 && (
+              <>
+                {' '}
+                <button className="font-medium text-brand hover:underline" onClick={() => navigate('/leads', { stage: 'Lost' })}>
+                  {lostCount} lost →
+                </button>
+              </>
+            )}
+          </>
+        }
         actions={
           <>
             <label className="relative">
@@ -106,6 +120,7 @@ export function Pipeline() {
             </Column>
           ))}
         </div>
+        {active && isOpenStage(active.status) && <LostDropZone />}
         <DragOverlay dropAnimation={null}>{active && <Card lead={active} brokers={brokers} today={today} lifted />}</DragOverlay>
       </DndContext>
     </div>
@@ -139,6 +154,21 @@ function Column({ stage, count, premium, children }: { stage: Stage; count: numb
         {count === 0 ? <p className="px-2 py-6 text-center text-xs text-muted">Drop a lead here</p> : children}
       </div>
     </section>
+  );
+}
+
+/** Shown while dragging an open lead: drop it here to mark it as lost. */
+function LostDropZone() {
+  const { setNodeRef, isOver } = useDroppable({ id: 'Lost' });
+  return (
+    <div
+      ref={setNodeRef}
+      className={`animate-fade-in fixed inset-x-4 bottom-4 z-30 flex items-center justify-center rounded-xl border-2 border-dashed py-5 text-sm font-medium shadow-lg transition lg:left-[calc(15rem+1rem)] ${
+        isOver ? 'border-lost bg-lost-50 text-lost' : 'border-lost/40 bg-panel/95 text-lost/80'
+      }`}
+    >
+      Drop here to mark as lost
+    </div>
   );
 }
 

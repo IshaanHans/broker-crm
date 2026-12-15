@@ -40,7 +40,7 @@ export function Dashboard() {
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi label="Total leads" value={String(s.total)} sub={`${s.byStage.Cold} cold, ${s.byStage['Outbound Sent'] + s.byStage['Quote Sent']} in progress`} />
+        <Kpi label="Total leads" value={String(s.total)} sub={`${s.byStage.Cold} cold, ${s.byStage['Outbound Sent'] + s.byStage['Quote Sent']} in progress${s.lost ? `, ${s.lost} lost` : ''}`} />
         <Kpi label="Signed" value={String(s.signed)} sub={`${pct(s.conversionRate)} of all leads`} />
         <Kpi label="Bound premium" value={moneyShort(s.boundPremium)} sub={`Avg ${money(s.avgPremium)} per policy`} />
         <Kpi label="Open quotes" value={moneyShort(s.openPipeline)} sub={`${s.byStage['Quote Sent']} quotes awaiting a decision`} />
@@ -49,7 +49,7 @@ export function Dashboard() {
           label="Needs follow-up"
           value={String(s.stale)}
           tone={s.stale ? 'alert' : 'default'}
-          sub={`${s.stale} of ${s.total - s.signed} open leads overdue →`}
+          sub={`${s.stale} of ${s.open} open leads overdue →`}
           onClick={() => navigate('/leads', { followup: '1' })}
         />
       </div>
@@ -77,6 +77,7 @@ export function Dashboard() {
                     <span className="whitespace-nowrap px-2 text-xs font-medium text-ink">{row.current} here now</span>
                   )}
                 </div>
+                {row.lost > 0 && <p className="mt-0.5 text-right text-xs text-lost">{row.lost} lost at this stage</p>}
               </button>
             ))}
           </div>
@@ -234,7 +235,7 @@ export function Dashboard() {
   );
 }
 
-export function PageHeader({ title, sub, actions }: { title: string; sub?: string; actions?: React.ReactNode }) {
+export function PageHeader({ title, sub, actions }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>

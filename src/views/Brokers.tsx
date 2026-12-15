@@ -80,7 +80,7 @@ export function Brokers() {
       </div>
 
       <p className="text-xs text-muted">
-        Conversion = signed ÷ all leads. Quote win rate = signed ÷ (signed + open quotes). Open quotes = quoted premium not yet signed. Bound premium total {money(stats.reduce((s, b) => s + b.boundPremium, 0))}.
+        Conversion = signed ÷ all leads. Quote win rate = signed ÷ every lead that got a quote (signed, open quotes and quotes lost). Open quotes = quoted premium not yet signed. Bound premium total {money(stats.reduce((s, b) => s + b.boundPremium, 0))}.
       </p>
     </div>
   );

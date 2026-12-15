@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
-import { STAGES, type Lead } from '../types';
+import { PIPELINE_STAGES, isOpenStage, type Lead } from '../types';
 import { dateLabel, money } from '../lib/format';
-import { STALE_AFTER_DAYS, daysInStage, isStale } from '../lib/metrics';
+import { STALE_AFTER_DAYS, daysInStage, furthestStage, isStale } from '../lib/metrics';
 import { REVENUE_BANDS, summariseLead, type ClientSummary, type CoverSuggestion, type SummaryFlag } from '../lib/summary';
 import { useLeadActions } from './LeadActions';
 import { BrokerAvatar, Icon, STAGE_STYLE, StageBadge } from './ui';
@@ -21,6 +21,10 @@ function nextStep(lead: Lead, days: number): string {
         : 'Follow up on the quote and answer any questions on cover.';
     case 'Signed':
       return 'Policy bound. Diarise the renewal and look for cross-sell opportunities.';
+    case 'Lost':
+      return lead.lostReason === 'Already covered' || lead.lostReason === 'Went with another broker'
+        ? 'Lost to existing cover. Diarise a check-in before their current policy renews.'
+        : 'No further action. Move the lead back to a stage if the client gets in touch again.';
   }
 }
 
@@ -30,7 +34,9 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
   const [note, setNote] = useState('');
   const days = daysInStage(lead, today);
   const stale = isStale(lead, today);
-  const stageIndex = STAGES.indexOf(lead.status);
+  const lost = lead.status === 'Lost';
+  // A lost lead shows how far it got, with no stage marked as current.
+  const stageIndex = PIPELINE_STAGES.indexOf(furthestStage(lead));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -60,16 +66,17 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
 
           {/* Stage stepper: click a stage to move the lead */}
           <ol className="mt-4 grid grid-cols-4 gap-1.5">
-            {STAGES.map((s, i) => {
+            {PIPELINE_STAGES.map((s, i) => {
               const done = i <= stageIndex;
+              const current = i === stageIndex && !lost;
               return (
                 <li key={s}>
                   <button
                     onClick={() => requestMove(lead, s)}
                     className={`w-full rounded-md px-2 py-1.5 text-xs font-medium transition ${
-                      done ? `${STAGE_STYLE[s].bg} ${STAGE_STYLE[s].text}` : 'bg-canvas text-muted hover:bg-line/60'
-                    } ${i === stageIndex ? 'ring-1 ring-current' : ''}`}
-                    title={i === stageIndex ? 'Current stage' : `Move to ${s}`}
+                      done ? `${STAGE_STYLE[s].bg} ${STAGE_STYLE[s].text} ${lost ? 'opacity-60' : ''}` : 'bg-canvas text-muted hover:bg-line/60'
+                    } ${current ? 'ring-1 ring-current' : ''}`}
+                    title={current ? 'Current stage' : lost ? `Reopen at ${s}` : `Move to ${s}`}
                   >
                     {s}
                   </button>
@@ -77,6 +84,24 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
               );
             })}
           </ol>
+          {lost ? (
+            <p className="mt-2 flex items-center justify-between gap-2 rounded-md bg-lost-50 px-3 py-1.5 text-xs text-lost">
+              <span>
+                <span className="font-semibold">Lost</span>
+                {lead.lostFrom && ` at ${lead.lostFrom}`}
+                {lead.lostReason && ` · ${lead.lostReason}`} · {dateLabel(lead.statusChangedDate)}
+              </span>
+              <span className="text-lost/80">Pick a stage to reopen</span>
+            </p>
+          ) : (
+            isOpenStage(lead.status) && (
+              <div className="mt-2 flex justify-end">
+                <button onClick={() => requestMove(lead, 'Lost')} className="text-xs font-medium text-muted hover:text-lost hover:underline">
+                  Mark as lost
+                </button>
+              </div>
+            )
+          )}
         </header>
 
         <div className="space-y-6 px-6 py-5">
@@ -111,13 +136,13 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
             <Section title="Policy">
               <Field label="Insurance type" value={lead.insuranceType ?? 'Not quoted yet'} />
               <Field
-                label={lead.status === 'Signed' ? 'Bound premium' : lead.status === 'Quote Sent' ? 'Quoted premium' : 'Premium'}
+                label={lead.status === 'Signed' ? 'Bound premium' : lead.status === 'Quote Sent' || lead.lostFrom === 'Quote Sent' ? 'Quoted premium' : 'Premium'}
                 value={money(lead.premium)}
               />
             </Section>
             <Section title="Timeline">
               <Field label="Created" value={dateLabel(lead.createdDate)} />
-              <Field label="Stage changed" value={dateLabel(lead.statusChangedDate)} />
+              <Field label={lost ? 'Lost' : 'Stage changed'} value={dateLabel(lead.statusChangedDate)} />
               {lead.signedDate && <Field label="Signed" value={dateLabel(lead.signedDate)} />}
             </Section>
             <Section title="Status">
