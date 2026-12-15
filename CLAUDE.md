@@ -111,6 +111,13 @@ certificate checked; `false` for a local Postgres without TLS; an `sslmode` in t
 `AI_DAILY_LIMIT`, `BROKERAGE_NAME` (default "Example Insurance Brokers"). Deleting `server/.data`
 resets the local database to the sample leads. CI (`.github/workflows/deploy.yml`, Node 22) runs
 `npm ci`, tests and build, then deploys `dist/` to GitHub Pages on every push to `main`.
+`.github/workflows/api-image.yml` runs when server-side files change, and on manual runs:
+- tsc and the tests;
+- builds the Dockerfile, starts the image and checks `/health`;
+- publishes `ghcr.io/ishaanhans/broker-crm-api` with the tags `latest` and `sha-<commit>`.
+
+It uses only `GITHUB_TOKEN`. A new GHCR package is private, so make it public (or give Azure a pull
+token) before Container Apps can pull it.
 
 ## Done
 
@@ -216,6 +223,17 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
 - `Dockerfile` + `.dockerignore`. Not built locally (no Docker here); the same steps were tested by
   running the bundle with production-only packages on port 3002.
 - PGlite already serves as the in-container database when there's no `DATABASE_URL`.
+
+**Azure progress (2026-12-16, with the user's approval):**
+- The user has an Azure for Students subscription: spending limit on, they're Owner.
+- A policy allows only australiaeast, newzealandnorth, eastasia, koreacentral and
+  indonesiacentral. Use australiaeast.
+- Resource providers registered: Microsoft.App, DBforPostgreSQL, OperationalInsights, KeyVault, Web.
+- Budget `monthly-1-alert` (1 a month) emails the user at 50/80/100% of actual and 100% of forecast.
+- No resources yet. Next: publish the image (api-image.yml), then create the Container Apps
+  environment and the API, scaled to zero and limited to the user's IP. Ask first.
+- Always check that the selected subscription is Azure for Students before creating anything; the
+  user's login can also see another subscription that must not be used.
 
 **Still to check:** the Claude API's data retention and processing location against the Australian
 Privacy Act before anything is public, since lead data is sent overseas. Migrations run on startup,
