@@ -142,6 +142,8 @@ With the API:
 npm run dev:all      # the API and the app together: open http://localhost:5173 (Ctrl+C stops both)
 ```
 
+If port 3001 or 5173 is already in use, for example by a copy you started in another terminal, it says so and stops, without touching the database. Stop the other copy and run it again.
+
 Or run them separately, in two terminals:
 
 ```bash

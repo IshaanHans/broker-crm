@@ -10,6 +10,7 @@
  * - BROKERAGE_NAME: the brokerage named in AI email drafts. Default "Example Insurance Brokers".
  */
 import Anthropic from '@anthropic-ai/sdk';
+import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { generateSampleLeads } from '../shared/sampleLeads';
 import { openDatabase } from './db/client';
@@ -28,6 +29,22 @@ try {
 const port = Number(process.env.PORT ?? 3001);
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? 'http://localhost:5173').split(',').map((o) => o.trim());
 const dataDir = fileURLToPath(new URL('./.data', import.meta.url));
+
+/** Stops with a clear message if the port is taken, e.g. by an API server already running. */
+function portTaken(e: NodeJS.ErrnoException): never {
+  if (e.code !== 'EADDRINUSE') throw e;
+  console.error(`Port ${port} is already in use. Is another API server running? Stop it, or set PORT to a different number.`);
+  process.exit(1);
+}
+
+// Check the port before opening the database, so a second copy started by mistake stops here
+// instead of opening the same local database as the one already running.
+await new Promise<void>((resolve) => {
+  const probe = createServer()
+    .once('error', portTaken)
+    .once('listening', () => probe.close(() => resolve()))
+    .listen(port);
+});
 
 const { db, close } = await openDatabase({ url: process.env.DATABASE_URL, dataDir });
 
@@ -48,8 +65,10 @@ console.log(hasKey ? `AI features on (${AI_MODEL}, up to ${ai.dailyLimit} reques
 
 const server = createApiServer({ db, allowedOrigins, ai });
 
-server.listen(port);
-console.log(`API listening on http://localhost:${port} (${process.env.DATABASE_URL ? 'Postgres' : 'PGlite in server/.data'})`);
+server.once('error', portTaken);
+server.listen(port, () => {
+  console.log(`API listening on http://localhost:${port} (${process.env.DATABASE_URL ? 'Postgres' : 'PGlite in server/.data'})`);
+});
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:api": "vite --mode api",
+    "dev:api": "vite --mode api --strictPort",
     "dev:all": "concurrently -n api,app -c blue,green --kill-others-on-fail \"npm run dev:server\" \"npm run dev:api\"",
     "dev:server": "tsx watch server/index.ts",
     "start:server": "tsx server/index.ts",
