@@ -81,3 +81,15 @@ export const aiUsage = pgTable('ai_usage', {
   day: date('day', { mode: 'string' }).primaryKey(),
   requests: integer('requests').notNull(),
 });
+
+/**
+ * Pipeline questions already turned into a query, so asking the same question again is free.
+ * Only the question and the query are kept: answers are always worked out from the current data.
+ */
+export const aiQuestions = pgTable('ai_questions', {
+  key: text('key').primaryKey(),
+  question: text('question').notNull(),
+  model: text('model').notNull(),
+  query: jsonb('query').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});

@@ -14,7 +14,8 @@ import { generateSampleLeads } from '../shared/sampleLeads';
 import { INSURANCE_TYPES, STAGES } from '../shared/types';
 import type { Db } from './db/client';
 import { NotFoundError, RuleError, addNote, changeLead, getLead, insertLead, leadIds, listLeads, replaceLeads } from './leads';
-import { aiSummaryFor, draftEmailFor, type AiConfig } from './ai/service';
+import { MAX_QUESTION_LENGTH } from './ai/questions';
+import { aiSummaryFor, askPipeline, draftEmailFor, type AiConfig } from './ai/service';
 
 export interface Context {
   db: Db;
@@ -128,6 +129,14 @@ export const appRouter = t.router({
       if (!lead) throw new TRPCError({ code: 'NOT_FOUND', message: `Lead ${input.id} not found.` });
       return draftEmailFor(ctx.db, ctx.ai ?? AI_OFF, lead, ctx.now());
     }),
+
+    /**
+     * Answers a plain-English question about the pipeline. Only the question goes to the model;
+     * `broker` limits the answer to that broker's leads, as in their view of the app.
+     */
+    ask: procedure
+      .input(z.object({ question: z.string().trim().min(3).max(MAX_QUESTION_LENGTH), broker: z.string().max(100).nullable() }))
+      .mutation(({ ctx, input }) => askPipeline(ctx.db, ctx.ai ?? AI_OFF, input.question, input.broker, ctx.now())),
   }),
 });
 

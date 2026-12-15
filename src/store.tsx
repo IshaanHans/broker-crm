@@ -5,7 +5,7 @@ import { toISODate } from './lib/metrics';
 import { createApi, type Api } from './lib/api';
 import { moveLead, newLead, nextLeadId, reassignLead, type ChangeResult, type MoveInput, type NewLeadInput } from '../shared/leadOps';
 import type { Activity, Lead, Viewer } from './types';
-import type { AiEmailResult, AiSummaryResult } from '../server/ai/service';
+import type { AiAnswerResult, AiEmailResult, AiSummaryResult } from '../server/ai/service';
 
 /**
  * Where the leads live:
@@ -128,6 +128,8 @@ interface Store extends State {
     saved: (id: string) => Promise<AiSummaryResult>;
     generate: (id: string) => Promise<AiSummaryResult>;
     draftEmail: (id: string) => Promise<AiEmailResult>;
+    /** broker: answer from that broker's leads only (their view); null for the whole team. */
+    ask: (question: string, broker: string | null) => Promise<AiAnswerResult>;
   } | null;
 }
 
@@ -236,6 +238,7 @@ export function StoreProvider({ children, apiUrl = API_URL }: { children: ReactN
             saved: (id) => api.ai.summary.query({ id }),
             generate: (id) => api.ai.generateSummary.mutate({ id }),
             draftEmail: (id) => api.ai.draftEmail.mutate({ id }),
+            ask: (question, broker) => api.ai.ask.mutate({ question, broker }),
           }
         : null,
     };

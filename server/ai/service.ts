@@ -9,10 +9,24 @@ import { eq, sql } from 'drizzle-orm';
 import { toISODate } from '../../shared/dates';
 import type { Lead } from '../../shared/types';
 import type { Db } from '../db/client';
-import { aiSummaries, aiUsage } from '../db/schema';
+import { listLeads } from '../leads';
+import { aiQuestions, aiSummaries, aiUsage } from '../db/schema';
 import { checkEmail, fillEmail, type AiEmail } from './email';
 import { leadFacts, type LeadFacts } from './facts';
 import type { AiModel, ModelResult } from './model';
+import {
+  MAX_QUESTION_LENGTH,
+  METRICS,
+  QUESTION_PROMPT_VERSION,
+  checkQuery,
+  describeQuery,
+  pipelineQuerySchema,
+  questionInput,
+  runQuery,
+  type Answer,
+  type MetricFormat,
+  type PipelineQuery,
+} from './questions';
 import { PROMPT_VERSION, aiSummarySchema, checkSummary, type AiSummary } from './summary';
 
 export interface AiConfig {
@@ -30,6 +44,12 @@ export type AiSummaryResult =
   | { status: 'ready'; summary: AiSummary; model: string; generatedAt: string; cached: boolean }
   /** Nothing saved for the lead as it is now, and generating wasn't asked for. */
   | { status: 'none' }
+  | Unavailable;
+
+export type AiAnswerResult =
+  | { status: 'ready'; title: string; readAs: string[]; format: MetricFormat; answer: Answer; model: string; cached: boolean }
+  /** The question can't be answered from the pipeline data; reason is the model's own words. */
+  | { status: 'unanswerable'; reason: string }
   | Unavailable;
 
 export type AiEmailResult = { status: 'ready'; email: AiEmail; model: string } | Unavailable;
@@ -52,7 +72,7 @@ async function runModel<T>(
   db: Db,
   ai: AiConfig & { model: AiModel },
   now: Date,
-  what: { name: string; leadId: string },
+  what: { name: string; about: string },
   call: () => Promise<ModelResult<T>>,
   check: (output: T) => string[],
 ): Promise<{ ok: true; output: T } | { ok: false; result: Unavailable }> {
@@ -62,18 +82,18 @@ async function runModel<T>(
   let output: T;
   try {
     const result = await call();
-    if (result.kind === 'refused') return { ok: false, result: unavailable('refused', `The model declined to write the ${what.name} for this lead.`) };
+    if (result.kind === 'refused') return { ok: false, result: unavailable('refused', `The model declined to write the ${what.name}.`) };
     output = result.output;
   } catch (e) {
     // Log the detail on the server; the browser gets a plain message without internals.
     const detail = e instanceof Anthropic.APIError ? `API error ${e.status}` : e instanceof Error ? e.message : String(e);
-    console.error(`AI ${what.name} for ${what.leadId} failed:`, detail);
+    console.error(`AI ${what.name} for ${what.about} failed:`, detail);
     const message = e instanceof Anthropic.RateLimitError ? 'The AI service is busy. Try again in a minute.' : `The AI ${what.name} couldn't be written.`;
     return { ok: false, result: unavailable('failed', message) };
   }
   const problems = check(output);
   if (problems.length) {
-    console.warn(`AI ${what.name} for ${what.leadId} failed its checks:`, problems);
+    console.warn(`AI ${what.name} for ${what.about} failed its checks:`, problems);
     return { ok: false, result: unavailable('failed', `The AI ${what.name} didn't pass its checks, so it wasn't shown.`) };
   }
   return { ok: true, output };
@@ -96,7 +116,7 @@ export async function aiSummaryFor(db: Db, ai: AiConfig, lead: Lead, now: Date, 
   }
   if (!generate) return { status: 'none' };
 
-  const run = await runModel(db, { ...ai, model }, now, { name: 'summary', leadId: lead.id }, () => model.summary(facts), (out) => checkSummary(out, facts));
+  const run = await runModel(db, { ...ai, model }, now, { name: 'summary', about: lead.id }, () => model.summary(facts), (out) => checkSummary(out, facts));
   if (!run.ok) return run.result;
 
   const output = run.output;
@@ -113,7 +133,54 @@ export async function draftEmailFor(db: Db, ai: AiConfig, lead: Lead, now: Date)
   const model = ai.model;
   if (!model) return turnedOff('email drafts');
   const facts: LeadFacts = leadFacts(lead, now);
-  const run = await runModel(db, { ...ai, model }, now, { name: 'email draft', leadId: lead.id }, () => model.email(facts), (out) => checkEmail(out, facts));
+  const run = await runModel(db, { ...ai, model }, now, { name: 'email draft', about: lead.id }, () => model.email(facts), (out) => checkEmail(out, facts));
   if (!run.ok) return run.result;
   return { status: 'ready', email: fillEmail(run.output, lead, ai.brokerageName), model: model.id };
+}
+
+/**
+ * Answers a question about the pipeline. Claude turns the question into a query (saved, so the
+ * same question asked again on the same day is free); the server runs it on the current data.
+ * `broker` limits the answer to one broker's leads, as in their view of the app.
+ */
+export async function askPipeline(db: Db, ai: AiConfig, question: string, broker: string | null, now: Date): Promise<AiAnswerResult> {
+  const model = ai.model;
+  if (!model) return turnedOff('questions');
+  const text = question.trim().replace(/\s+/g, ' ').slice(0, MAX_QUESTION_LENGTH);
+  const leads = await listLeads(db);
+  const today = toISODate(now);
+  const input = questionInput(text, today, leads);
+  // Relative dates ("this month") depend on today, so a saved query is reused only on the same day.
+  const key = createHash('sha256')
+    .update(JSON.stringify({ v: QUESTION_PROMPT_VERSION, model: model.id, input: { ...input, question: text.toLowerCase() } }))
+    .digest('hex');
+
+  let query: PipelineQuery;
+  let cached = false;
+  const [saved] = await db.select().from(aiQuestions).where(eq(aiQuestions.key, key));
+  const parsed = saved ? pipelineQuerySchema.safeParse(saved.query) : null;
+  if (parsed?.success) {
+    query = parsed.data;
+    cached = true;
+  } else {
+    const run = await runModel(db, { ...ai, model }, now, { name: 'answer', about: `"${text}"` }, () => model.question(input), (q) => checkQuery(q, input));
+    if (!run.ok) return run.result;
+    query = run.output;
+    await db
+      .insert(aiQuestions)
+      .values({ key, question: text, model: model.id, query, createdAt: new Date() })
+      .onConflictDoUpdate({ target: aiQuestions.key, set: { query, model: model.id, createdAt: new Date() } });
+  }
+  if (!query.answerable) return { status: 'unanswerable', reason: query.reason || "That can't be answered from the pipeline data." };
+
+  const scoped: PipelineQuery = broker ? { ...query, filters: { ...query.filters, brokers: [broker] } } : query;
+  return {
+    status: 'ready',
+    title: query.title,
+    readAs: describeQuery(scoped, broker),
+    format: METRICS[query.metric].format,
+    answer: runQuery(leads, scoped, now),
+    model: model.id,
+    cached,
+  };
 }

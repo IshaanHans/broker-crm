@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { brokerStats, daysInStage, funnel, groupSigned, isStale, monthly, summarise } from '../lib/metrics';
 import { money, moneyShort, pct } from '../lib/format';
 import { navigate } from '../lib/router';
+import { AskPipeline } from '../components/AskPipeline';
 import { useLeadActions } from '../components/LeadActions';
 import { BrokerAvatar, Empty, Kpi, Panel, STAGE_STYLE, StageBadge } from '../components/ui';
 
@@ -53,6 +54,8 @@ export function Dashboard() {
           onClick={() => navigate('/leads', { followup: '1' })}
         />
       </div>
+
+      <AskPipeline />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
         <Panel title="Pipeline funnel" className="lg:col-span-2" action={<span className="text-xs text-muted">Leads reaching each stage</span>}>

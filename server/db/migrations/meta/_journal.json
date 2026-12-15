@@ -15,6 +15,13 @@
       "when": 1797309223713,
       "tag": "0001_ai",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797311150607,
+      "tag": "0002_ai_questions",
+      "breakpoints": true
     }
   ]
 }

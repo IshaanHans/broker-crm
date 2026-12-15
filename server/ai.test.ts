@@ -1,13 +1,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Lead } from '../shared/types';
 import { openDatabase, type Database } from './db/client';
-import { aiUsage } from './db/schema';
+import { aiQuestions, aiUsage } from './db/schema';
 import type { LeadFacts } from './ai/facts';
 import { leadFacts, scrub } from './ai/facts';
 import type { AiConfig } from './ai/service';
 import { checkEmail, type AiEmail } from './ai/email';
 import type { AiModel, ModelResult } from './ai/model';
+import type { PipelineQuery, QuestionInput } from './ai/questions';
 import { checkSummary, type AiSummary } from './ai/summary';
+import { summarise } from '../src/lib/metrics';
 import { appRouter } from './router';
 
 // No real API calls: a fake model records what it was sent and returns a canned answer.
@@ -16,6 +18,8 @@ let database: Database;
 let sent: LeadFacts[];
 let reply: (facts: LeadFacts) => ModelResult<AiSummary> | Promise<ModelResult<AiSummary>>;
 let emailReply: (facts: LeadFacts) => ModelResult<AiEmail> | Promise<ModelResult<AiEmail>>;
+let asked: QuestionInput[];
+let queryReply: PipelineQuery;
 
 const fake: AiModel = {
   id: 'fake-model',
@@ -27,7 +31,29 @@ const fake: AiModel = {
     sent.push(facts);
     return emailReply(facts);
   },
+  async question(input) {
+    asked.push(input);
+    return { kind: 'ok', output: queryReply };
+  },
 };
+
+/** A query with no filters; tests override what they need. */
+const query = (q: Partial<Omit<PipelineQuery, 'filters'>> & { filters?: Partial<PipelineQuery['filters']> } = {}): PipelineQuery => ({
+  answerable: true,
+  reason: '',
+  title: 'Test',
+  metric: 'leads',
+  groupBy: 'none',
+  sort: 'highest',
+  listOrder: 'premium',
+  limit: null,
+  ...q,
+  filters: {
+    stages: [], brokers: [], insuranceTypes: [], industries: [], states: [], lostReasons: [],
+    overdueOnly: false, createdFrom: null, createdTo: null, signedFrom: null, signedTo: null,
+    ...q.filters,
+  },
+});
 const goodEmail = (facts: LeadFacts): ModelResult<AiEmail> => ({
   kind: 'ok',
   output: {
@@ -54,6 +80,9 @@ beforeEach(async () => {
   sent = [];
   reply = goodAnswer;
   emailReply = goodEmail;
+  asked = [];
+  queryReply = query();
+  await database.db.delete(aiQuestions);
   await api().leads.reset();
   await database.db.delete(aiUsage); // each test starts with a fresh daily allowance
 });
@@ -242,5 +271,69 @@ describe('checkEmail', () => {
       'no sign-off with {{brokerName}}',
       'contains a phone number',
     ]);
+  });
+});
+
+describe('ai.ask', () => {
+  const ask = (question: string, broker: string | null = null, ai?: AiConfig) => api(ai).ai.ask({ question, broker });
+
+  it('sends only the question and the allowed values, never lead data', async () => {
+    const leads = await api().leads.list();
+    await ask('How many leads do we have?');
+    const payload = JSON.stringify(asked[0]);
+    expect(Object.keys(asked[0]).sort()).toEqual(['brokers', 'industries', 'insuranceTypes', 'lostReasons', 'question', 'stages', 'states', 'today']);
+    for (const l of leads.slice(0, 20)) for (const secret of [l.clientName, l.contactName, l.contactEmail]) expect(payload).not.toContain(secret);
+    expect(asked[0].today).toBe('2027-03-01');
+  });
+
+  it("works out figures with the dashboard's own calculations", async () => {
+    const leads = await api().leads.list();
+    queryReply = query({ metric: 'boundPremium', groupBy: 'broker', limit: 3 });
+    const result = await ask('Top 3 brokers by bound premium');
+    expect(result.status).toBe('ready');
+    if (result.status !== 'ready' || result.answer.kind !== 'groups') throw new Error('expected groups');
+    const expected = [...new Set(leads.map((l) => l.broker))]
+      .map((b) => ({ label: b, value: summarise(leads.filter((l) => l.broker === b), today).boundPremium }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 3);
+    expect(result.answer.rows.map(({ label, value }) => ({ label, value }))).toEqual(expected);
+    expect(result.answer.more).toBe(new Set(leads.map((l) => l.broker)).size - 3);
+    expect(result.format).toBe('money');
+    expect(result.readAs).toEqual(['Bound premium: total premium on signed leads', 'By broker']);
+  });
+
+  it('lists leads, and limits a broker to their own leads', async () => {
+    const leads = await api().leads.list();
+    const broker = leads[0].broker;
+    const other = leads.find((l) => l.broker !== broker)!.broker;
+    queryReply = query({ metric: 'list', listOrder: 'premium', filters: { stages: ['Quote Sent'], brokers: [other] } });
+    const result = await ask('Which quotes are biggest?', broker);
+    if (result.status !== 'ready' || result.answer.kind !== 'leads') throw new Error('expected leads');
+    const mine = leads.filter((l) => l.broker === broker && l.status === 'Quote Sent');
+    expect(result.answer.total).toBe(mine.length);
+    expect(result.answer.leads.every((l) => l.broker === broker)).toBe(true);
+    const premiums = result.answer.leads.map((l) => l.premium ?? 0);
+    expect(premiums).toEqual([...premiums].sort((a, b) => b - a));
+    expect(result.readAs).toContain(`${broker}'s leads only`);
+  });
+
+  it('reuses the saved query for the same question on the same day, without using the limit', async () => {
+    const limited = { model: fake, dailyLimit: 1 };
+    expect(await ask('How many leads?', null, limited)).toMatchObject({ status: 'ready', cached: false });
+    expect(await ask('  how many LEADS? ', null, limited)).toMatchObject({ status: 'ready', cached: true });
+    expect(asked).toHaveLength(1);
+    expect(await ask('How many signed?', null, limited)).toMatchObject({ status: 'unavailable', reason: 'daily_limit' });
+  });
+
+  it('rejects queries with values that are not in the data, and passes on unanswerable questions', async () => {
+    queryReply = query({ filters: { brokers: ['Nobody Real'], createdFrom: 'last week' } });
+    expect(await ask('Leads for Nobody Real')).toMatchObject({ status: 'unavailable', reason: 'failed' });
+
+    queryReply = query({ answerable: false, reason: 'Claims are not in the pipeline data.' });
+    expect(await ask('How many claims did we pay?')).toEqual({ status: 'unanswerable', reason: 'Claims are not in the pipeline data.' });
+  });
+
+  it('is off without an API key', async () => {
+    expect(await ask('How many leads?', null, { model: null, dailyLimit: 50 })).toMatchObject({ reason: 'not_configured' });
   });
 });

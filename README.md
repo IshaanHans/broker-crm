@@ -55,6 +55,12 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 - **Checked like the summary:** only those placeholders are allowed, there must be a greeting and sign-off, no email addresses, links or phone numbers (the model was given none, so any would be made up), and every figure must match the lead.
 - The broker edits the draft, then copies it or opens it in their email app, addressed to the contact. Drafts aren't saved, so **Write another** gives a fresh one; each counts towards the same daily limit.
 
+### Ask about the pipeline (API mode)
+- A question box on the dashboard answers things like "Which broker has the best quote win rate?", "Why are we losing leads?" or "Biggest open quotes that are overdue", as a single figure, a ranked breakdown, or a list of leads that open in the drawer.
+- **Claude never sees a lead or writes a figure.** It gets only the question, today's date and the allowed filter values, and turns the question into a structured query (metric, filters, grouping). The server checks the query and runs it on the current data with the same calculations as the dashboard.
+- **The answer shows how the question was read** ("Stage: Quote Sent", "Overdue for follow-up", "Signed since 1 Jan 2026"), written by the server from the query, so a misreading is easy to spot. Questions the data can't answer, such as claims, get a plain "can't answer that".
+- In a broker's view, answers cover only that broker's leads. The same question asked again on the same day reuses the saved query, so it doesn't count towards the daily limit.
+
 ### Brokers
 - A card per broker, ranked by bound premium: stage mix, conversion versus the team average, open quotes, average premium, days to sign, quote win rate and follow-ups.
 - Jump to a broker's leads, or switch into their view.
@@ -97,10 +103,10 @@ shared/   Code used by both the browser and the server
 server/   The API (Node.js)
   router.ts        tRPC procedures, with every input checked by Zod
   leads.ts         Reading and saving leads in a transaction, with the activity log
-  db/schema.ts     Drizzle tables for leads, activities, saved AI summaries and AI usage; migrations in db/migrations
+  db/schema.ts     Drizzle tables for leads, activities, saved AI summaries and questions, and AI usage; migrations in db/migrations
   db/client.ts     Postgres connection: PGlite locally, a real Postgres server when DATABASE_URL is set
   ai/              AI features: what is sent (facts.ts), the Claude call (model.ts), the summary and email prompts
-                   and checks (summary.ts, email.ts, checks.ts), caching and the daily limit (service.ts)
+                   and checks (summary.ts, email.ts, checks.ts), pipeline questions (questions.ts), caching and the daily limit (service.ts)
   app.ts, index.ts HTTP server with CORS, and startup
 src/      The React app
   store.tsx        State and actions, saved in the browser or sent to the API
@@ -121,7 +127,7 @@ src/      The React app
 ```bash
 npm install
 npm run dev          # the app in browser-only mode: http://localhost:5173
-npm test             # all 83 tests
+npm test             # all 90 tests
 npm run build        # production build in dist/
 ```
 
@@ -150,7 +156,7 @@ I built the first version with Claude in the Claude app, then continued in **Cla
 
 **How I worked after that**
 - **One change at a time, with clear requirements.** For example, the client summary came with its revenue bands, cover rules, flag examples, the label it had to carry, and the tests it needed.
-- **Tests and build before every commit.** There are 83 tests: the metrics, the client summary, the sample data, CSV import, saved data, the API, which is tested against a real in-memory Postgres and over real HTTP with the browser's own client, and the AI summary and email draft, tested with a fake model so the tests cost nothing. One of them checks that no name, email, phone number or address reaches the model, even from a note.
+- **Tests and build before every commit.** There are 90 tests: the metrics, the client summary, the sample data, CSV import, saved data, the API, which is tested against a real in-memory Postgres and over real HTTP with the browser's own client, and the AI summary, email draft and pipeline questions, tested with a fake model so the tests cost nothing. One of them checks that no name, email, phone number or address reaches the model, even from a note.
 - **Reviewing the diff, then a commit per change.** The git history shows each feature and fix separately.
 - **Checking in a real browser, not just in code.** I took screenshots of the running app at desktop and phone width (390px) with headless Chrome, checked every page for content running off the screen, and drove the app against the API, including a change refused by the server and the API being down.
 
@@ -170,7 +176,7 @@ I built the first version with Claude in the Claude app, then continued in **Cla
 
 - **Deploy the API to Azure** with Azure Database for PostgreSQL and secrets in Azure Key Vault, deployed by GitHub Actions.
 - **Microsoft 365 sign-in** (Entra ID) and role-based access, so brokers only see their own book and the API is safe to put online.
-- **More AI broker tools:** questions about the pipeline in plain English, answered from the data with figures the server works out.
+- **Notes on the AI features:**
   - **Why the live demo's summary is rule-based:** the live demo is a static site with no server. Calling the Claude API from the browser would expose the API key to anyone who opens the developer tools, so it uses rules instead and says so.
   - **Before the AI features go online:** the API key moves to Azure Key Vault; sign-in lets the server check the broker may see the lead, and turns the daily limit into a per-user one; and check the API provider's data retention and processing location, and the Australian Privacy Act rules on sending personal information overseas.
 - **Renewal tracking** for signed policies.
