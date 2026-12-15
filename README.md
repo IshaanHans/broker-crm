@@ -1,6 +1,6 @@
 # Broker CRM Demo
 
-A lead-tracking and broker-performance CRM built from the 100-lead sample file for the SRG Australia Full-Stack AI Developer Intern take-home task.
+A lead-tracking and broker-performance CRM for insurance brokers and management, built from a 100-lead sample dataset.
 
 **Live demo:** https://ishaanhans.github.io/broker-crm/
 
@@ -93,7 +93,7 @@ npm run build    # production build in dist/
 
 I built the first version with Claude in the Claude app, then continued in **Claude Code** for later changes: the insurance type filter, polish fixes, the client summary and these README updates. Claude wrote most of the code. My role was deciding what to build, reviewing the result and directing changes.
 
-**The first version.** I gave Claude the task brief and the lead file. The file was named leads.csv but was actually an Excel workbook, so the first step was converting it to CSV and JSON and checking data quality: all 100 Lead IDs are unique, every Signed lead has a signed date, cover type and premium, and only Quote Sent and Signed leads carry a premium. We chose React and TypeScript to match the stack SRG uses for LUMOS, and kept every metric as a pure function in metrics.ts with Vitest tests, so the numbers could be checked separately from the UI. The first version was reviewed in a browser at desktop and phone width. That review caught a CSS issue that broke the filter layout, and showed that marking every overdue card in red made the pipeline unreadable, so the stale styling was toned down. Later I decided to keep the client summary rule-based rather than calling the Claude API, because the demo is a static site and an API key in the browser would be exposed.
+**The first version.** I gave Claude a brief for the CRM and the lead file. The file was named leads.csv but was actually an Excel workbook, so the first step was converting it to CSV and JSON and checking data quality: all 100 Lead IDs are unique, every Signed lead has a signed date, cover type and premium, and only Quote Sent and Signed leads carry a premium. We chose React and TypeScript, and kept every metric as a pure function in metrics.ts with Vitest tests, so the numbers could be checked separately from the UI. The first version was reviewed in a browser at desktop and phone width. That review caught a CSS issue that broke the filter layout, and showed that marking every overdue card in red made the pipeline unreadable, so the stale styling was toned down. Later I decided to keep the client summary rule-based rather than calling the Claude API, because the demo is a static site and an API key in the browser would be exposed.
 
 **How I worked after that**
 - **One change at a time, with clear requirements.** For example, the client summary came with its revenue bands, cover rules, flag examples, the label it had to carry, and the tests it needed.
