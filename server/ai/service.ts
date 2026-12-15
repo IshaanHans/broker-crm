@@ -1,7 +1,7 @@
 /**
- * Getting an AI summary for a lead: reuse the saved one if nothing has changed, otherwise
- * check the daily limit, ask the model, check the answer and save it.
- * Every failure becomes a plain reason the app can show beside the rule-based summary.
+ * Running the AI features for a lead: check the daily limit, ask the model, check the answer.
+ * Summaries are saved and reused until the lead changes; email drafts are fresh each time.
+ * Every failure becomes a plain reason the app can show.
  */
 import { createHash } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
@@ -10,27 +10,29 @@ import { toISODate } from '../../shared/dates';
 import type { Lead } from '../../shared/types';
 import type { Db } from '../db/client';
 import { aiSummaries, aiUsage } from '../db/schema';
-import { leadFacts } from './facts';
-import { PROMPT_VERSION, aiSummarySchema, checkSummary, type AiSummary, type SummaryModel } from './summary';
+import { checkEmail, fillEmail, type AiEmail } from './email';
+import { leadFacts, type LeadFacts } from './facts';
+import type { AiModel, ModelResult } from './model';
+import { PROMPT_VERSION, aiSummarySchema, checkSummary, type AiSummary } from './summary';
 
 export interface AiConfig {
   /** null when no API key is set: AI features are off. */
-  model: SummaryModel | null;
-  /** The most AI requests allowed per day, across everyone. */
+  model: AiModel | null;
+  /** The most AI requests allowed per day, across everyone and every feature. */
   dailyLimit: number;
 }
+
+type Unavailable = { status: 'unavailable'; reason: 'not_configured' | 'daily_limit' | 'refused' | 'failed'; message: string };
 
 export type AiSummaryResult =
   | { status: 'ready'; summary: AiSummary; model: string; generatedAt: string; cached: boolean }
   /** Nothing saved for the lead as it is now, and generating wasn't asked for. */
   | { status: 'none' }
-  | { status: 'unavailable'; reason: 'not_configured' | 'daily_limit' | 'refused' | 'failed'; message: string };
+  | Unavailable;
 
-const unavailable = (reason: Extract<AiSummaryResult, { status: 'unavailable' }>['reason'], message: string): AiSummaryResult => ({
-  status: 'unavailable',
-  reason,
-  message,
-});
+export type AiEmailResult = { status: 'ready'; email: AiEmail; model: string } | Unavailable;
+
+const unavailable = (reason: Unavailable['reason'], message: string): Unavailable => ({ status: 'unavailable', reason, message });
 
 /** Takes one request from today's allowance; false if the limit is already reached. */
 async function takeFromDailyLimit(db: Db, today: string, limit: number): Promise<boolean> {
@@ -43,10 +45,45 @@ async function takeFromDailyLimit(db: Db, today: string, limit: number): Promise
   return rows.length > 0;
 }
 
+/** The steps every feature shares: daily limit, the model call, error handling and the checks. */
+async function runModel<T>(
+  db: Db,
+  ai: AiConfig & { model: AiModel },
+  now: Date,
+  what: { name: string; leadId: string },
+  call: () => Promise<ModelResult<T>>,
+  check: (output: T) => string[],
+): Promise<{ ok: true; output: T } | { ok: false; result: Unavailable }> {
+  if (!(await takeFromDailyLimit(db, toISODate(now), ai.dailyLimit))) {
+    return { ok: false, result: unavailable('daily_limit', `Today's limit of ${ai.dailyLimit} AI requests has been reached. It resets tomorrow.`) };
+  }
+  let output: T;
+  try {
+    const result = await call();
+    if (result.kind === 'refused') return { ok: false, result: unavailable('refused', `The model declined to write the ${what.name} for this lead.`) };
+    output = result.output;
+  } catch (e) {
+    // Log the detail on the server; the browser gets a plain message without internals.
+    const detail = e instanceof Anthropic.APIError ? `API error ${e.status}` : e instanceof Error ? e.message : String(e);
+    console.error(`AI ${what.name} for ${what.leadId} failed:`, detail);
+    const message = e instanceof Anthropic.RateLimitError ? 'The AI service is busy. Try again in a minute.' : `The AI ${what.name} couldn't be written.`;
+    return { ok: false, result: unavailable('failed', message) };
+  }
+  const problems = check(output);
+  if (problems.length) {
+    console.warn(`AI ${what.name} for ${what.leadId} failed its checks:`, problems);
+    return { ok: false, result: unavailable('failed', `The AI ${what.name} didn't pass its checks, so it wasn't shown.`) };
+  }
+  return { ok: true, output };
+}
+
+const turnedOff = (feature: string) => unavailable('not_configured', `AI ${feature} are turned off: the server has no API key.`);
+
 export async function aiSummaryFor(db: Db, ai: AiConfig, lead: Lead, now: Date, generate: boolean): Promise<AiSummaryResult> {
-  if (!ai.model) return unavailable('not_configured', 'AI summaries are turned off: the server has no API key.');
+  const model = ai.model;
+  if (!model) return turnedOff('summaries');
   const facts = leadFacts(lead, now);
-  const inputHash = createHash('sha256').update(JSON.stringify({ v: PROMPT_VERSION, model: ai.model.id, facts })).digest('hex');
+  const inputHash = createHash('sha256').update(JSON.stringify({ v: PROMPT_VERSION, model: model.id, facts })).digest('hex');
 
   const [saved] = await db.select().from(aiSummaries).where(eq(aiSummaries.leadId, lead.id));
   if (saved && saved.inputHash === inputHash) {
@@ -57,32 +94,24 @@ export async function aiSummaryFor(db: Db, ai: AiConfig, lead: Lead, now: Date, 
   }
   if (!generate) return { status: 'none' };
 
-  if (!(await takeFromDailyLimit(db, toISODate(now), ai.dailyLimit))) {
-    return unavailable('daily_limit', `Today's limit of ${ai.dailyLimit} AI summaries has been reached. It resets tomorrow.`);
-  }
+  const run = await runModel(db, { ...ai, model }, now, { name: 'summary', leadId: lead.id }, () => model.summary(facts), (out) => checkSummary(out, facts));
+  if (!run.ok) return run.result;
 
-  let output: AiSummary;
-  try {
-    const result = await ai.model.generate(facts);
-    if (result.kind === 'refused') return unavailable('refused', 'The model declined to summarise this lead.');
-    output = result.output;
-  } catch (e) {
-    // Log the detail on the server; the browser gets a plain message without internals.
-    const detail = e instanceof Anthropic.APIError ? `API error ${e.status}` : e instanceof Error ? e.message : String(e);
-    console.error(`AI summary for ${lead.id} failed:`, detail);
-    return unavailable('failed', e instanceof Anthropic.RateLimitError ? 'The AI service is busy. Try again in a minute.' : "The AI summary couldn't be generated.");
-  }
-
-  const problems = checkSummary(output, facts);
-  if (problems.length) {
-    console.warn(`AI summary for ${lead.id} failed its checks:`, problems);
-    return unavailable('failed', "The AI summary didn't pass its checks, so it wasn't shown.");
-  }
-
+  const output = run.output;
   const createdAt = new Date();
   await db
     .insert(aiSummaries)
-    .values({ leadId: lead.id, inputHash, model: ai.model.id, output, createdAt })
-    .onConflictDoUpdate({ target: aiSummaries.leadId, set: { inputHash, model: ai.model.id, output, createdAt } });
-  return { status: 'ready', summary: output, model: ai.model.id, generatedAt: createdAt.toISOString(), cached: false };
+    .values({ leadId: lead.id, inputHash, model: model.id, output, createdAt })
+    .onConflictDoUpdate({ target: aiSummaries.leadId, set: { inputHash, model: model.id, output, createdAt } });
+  return { status: 'ready', summary: output, model: model.id, generatedAt: createdAt.toISOString(), cached: false };
+}
+
+/** A fresh follow-up email draft, with the real names filled in after the checks pass. */
+export async function draftEmailFor(db: Db, ai: AiConfig, lead: Lead, now: Date): Promise<AiEmailResult> {
+  const model = ai.model;
+  if (!model) return turnedOff('email drafts');
+  const facts: LeadFacts = leadFacts(lead, now);
+  const run = await runModel(db, { ...ai, model }, now, { name: 'email draft', leadId: lead.id }, () => model.email(facts), (out) => checkEmail(out, facts));
+  if (!run.ok) return run.result;
+  return { status: 'ready', email: fillEmail(run.output, lead), model: model.id };
 }

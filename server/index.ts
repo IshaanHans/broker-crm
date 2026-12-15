@@ -5,7 +5,7 @@
  * - PORT: default 3001.
  * - DATABASE_URL: a Postgres connection string. Without it, data is kept with PGlite in server/.data.
  * - ALLOWED_ORIGINS: comma-separated sites allowed to call the API from a browser. Default: the Vite dev server.
- * - ANTHROPIC_API_KEY: turns on AI summaries (Claude Haiku 5.5). Locally it is read from .env, which git ignores.
+ * - ANTHROPIC_API_KEY: turns on the AI summary and email draft (Claude Haiku 5.5). Locally it is read from .env, which git ignores.
  * - AI_DAILY_LIMIT: the most AI requests per day, across everyone. Default 50.
  */
 import Anthropic from '@anthropic-ai/sdk';
@@ -15,7 +15,7 @@ import { openDatabase } from './db/client';
 import { countLeads, replaceLeads } from './leads';
 import { createApiServer } from './app';
 import type { AiConfig } from './ai/service';
-import { SUMMARY_MODEL, claudeSummaryModel } from './ai/summary';
+import { AI_MODEL, claudeModel } from './ai/model';
 
 // Local secrets live in .env (never committed). In production they come from the host's settings.
 try {
@@ -39,10 +39,10 @@ if ((await countLeads(db)) === 0) {
 const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
 const hasKey = !!apiKey && apiKey !== 'paste-your-key-here';
 const ai: AiConfig = {
-  model: hasKey ? claudeSummaryModel(new Anthropic({ apiKey, timeout: 30_000 })) : null,
+  model: hasKey ? claudeModel(new Anthropic({ apiKey, timeout: 30_000 })) : null,
   dailyLimit: Number(process.env.AI_DAILY_LIMIT ?? 50),
 };
-console.log(hasKey ? `AI summaries on (${SUMMARY_MODEL}, up to ${ai.dailyLimit} a day).` : 'AI summaries off: no ANTHROPIC_API_KEY in .env.');
+console.log(hasKey ? `AI features on (${AI_MODEL}, up to ${ai.dailyLimit} requests a day).` : 'AI features off: no ANTHROPIC_API_KEY in .env.');
 
 const server = createApiServer({ db, allowedOrigins, ai });
 

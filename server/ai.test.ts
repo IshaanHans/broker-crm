@@ -5,23 +5,37 @@ import { aiUsage } from './db/schema';
 import type { LeadFacts } from './ai/facts';
 import { leadFacts, scrub } from './ai/facts';
 import type { AiConfig } from './ai/service';
-import { checkSummary, type AiSummary, type ModelResult, type SummaryModel } from './ai/summary';
+import { checkEmail, type AiEmail } from './ai/email';
+import type { AiModel, ModelResult } from './ai/model';
+import { checkSummary, type AiSummary } from './ai/summary';
 import { appRouter } from './router';
 
 // No real API calls: a fake model records what it was sent and returns a canned answer.
 const today = new Date(2027, 2, 1); // 1 Mar 2027
 let database: Database;
 let sent: LeadFacts[];
-let reply: (facts: LeadFacts) => ModelResult | Promise<ModelResult>;
+let reply: (facts: LeadFacts) => ModelResult<AiSummary> | Promise<ModelResult<AiSummary>>;
+let emailReply: (facts: LeadFacts) => ModelResult<AiEmail> | Promise<ModelResult<AiEmail>>;
 
-const fake: SummaryModel = {
+const fake: AiModel = {
   id: 'fake-model',
-  async generate(facts) {
+  async summary(facts) {
     sent.push(facts);
     return reply(facts);
   },
+  async email(facts) {
+    sent.push(facts);
+    return emailReply(facts);
+  },
 };
-const goodAnswer = (facts: LeadFacts): ModelResult => ({
+const goodEmail = (facts: LeadFacts): ModelResult<AiEmail> => ({
+  kind: 'ok',
+  output: {
+    subject: `Your ${facts.insuranceType ?? 'insurance'} quote`,
+    body: `Hi {{firstName}},\n\nJust following up on the quote for {{businessName}}${facts.premiumText ? ` at ${facts.premiumText}` : ''}. Happy to answer any questions.\n\nKind regards,\n{{brokerName}}`,
+  },
+});
+const goodAnswer = (facts: LeadFacts): ModelResult<AiSummary> => ({
   kind: 'ok',
   output: {
     summary: `A ${facts.revenueBand.toLowerCase()} ${facts.industry} business in ${facts.state}. It has been at ${facts.stage} for ${facts.daysInStage} days.`,
@@ -39,6 +53,7 @@ afterAll(() => database.close());
 beforeEach(async () => {
   sent = [];
   reply = goodAnswer;
+  emailReply = goodEmail;
   await api().leads.reset();
   await database.db.delete(aiUsage); // each test starts with a fresh daily allowance
 });
@@ -81,7 +96,7 @@ describe('ai.generateSummary', () => {
     expect(await api().ai.generateSummary({ id: lead.id })).toMatchObject({
       status: 'unavailable',
       reason: 'failed',
-      message: "The AI summary couldn't be generated.",
+      message: "The AI summary couldn't be written.",
     });
 
     reply = (facts) => ({ kind: 'ok', output: { ...(goodAnswer(facts) as { output: AiSummary }).output, summary: 'Signed with $999,999 bound.' } });
@@ -149,6 +164,75 @@ describe('checkSummary', () => {
       "amount $7,500 is not in the lead's data",
       `"40 days" doesn't match the lead's dates`,
       `"30 staff" doesn't match the staff count`,
+    ]);
+  });
+});
+
+describe('ai.draftEmail', () => {
+  it('fills in the real names only after the model has answered', async () => {
+    const lead = await firstLead('Quote Sent');
+    const result = await api().ai.draftEmail({ id: lead.id });
+    expect(result.status).toBe('ready');
+    if (result.status !== 'ready') return;
+    expect(result.email.body).toContain(`Hi ${lead.contactName.split(' ')[0]},`);
+    expect(result.email.body).toContain(lead.clientName);
+    expect(result.email.body.endsWith(lead.broker)).toBe(true);
+    expect(result.email.body).not.toContain('{{');
+
+    const payload = JSON.stringify(sent[0]);
+    for (const secret of [lead.clientName, lead.contactName, lead.contactEmail, lead.broker]) expect(payload).not.toContain(secret);
+  });
+
+  it('writes a fresh draft each time, sharing the daily limit with summaries', async () => {
+    const lead = await firstLead('Cold');
+    const limited = api({ model: fake, dailyLimit: 3 });
+    await limited.ai.generateSummary({ id: lead.id });
+    expect((await limited.ai.draftEmail({ id: lead.id })).status).toBe('ready');
+    expect((await limited.ai.draftEmail({ id: lead.id })).status).toBe('ready');
+    expect(sent).toHaveLength(3);
+    expect(await limited.ai.draftEmail({ id: lead.id })).toMatchObject({ status: 'unavailable', reason: 'daily_limit' });
+  });
+
+  it('rejects drafts that fail their checks, and reports refusals', async () => {
+    const lead = await firstLead('Signed');
+    emailReply = () => ({ kind: 'ok', output: { subject: 'Hello', body: 'Hi {{firstName}}, from {{brokerName}}. Call me on 0412 555 019. {{managerName}}' } });
+    expect(await api().ai.draftEmail({ id: lead.id })).toMatchObject({
+      status: 'unavailable',
+      reason: 'failed',
+      message: "The AI email draft didn't pass its checks, so it wasn't shown.",
+    });
+    emailReply = () => ({ kind: 'refused' });
+    expect(await api().ai.draftEmail({ id: lead.id })).toMatchObject({ status: 'unavailable', reason: 'refused' });
+  });
+
+  it('is off without an API key', async () => {
+    const lead = await firstLead('Cold');
+    expect(await api({ model: null, dailyLimit: 50 }).ai.draftEmail({ id: lead.id })).toMatchObject({ reason: 'not_configured' });
+  });
+});
+
+describe('checkEmail', () => {
+  const facts = { premium: 6300, annualRevenue: 2_100_000, employees: 12, daysInStage: 28, daysSinceCreated: 50, followUpLimitDays: 14 } as LeadFacts;
+  const email = (body: string, subject = 'Your quote'): AiEmail => ({ subject, body });
+
+  it('accepts a draft with the allowed placeholders and real figures', () => {
+    expect(checkEmail(email('Hi {{firstName}},\n\nThe quote for {{businessName}} is $6,300.\n\nThanks,\n{{brokerName}}'), facts)).toEqual([]);
+  });
+
+  it('rejects unknown placeholders, contact details and made-up figures', () => {
+    expect(
+      checkEmail(email('Hi {{firstName}}, {{ discount }} off $5,000! Email me at sam@example.com or see www.example.com.\n{{brokerName}}', 'A {{offer}}'), facts),
+    ).toEqual([
+      'unknown placeholder {{offer}}',
+      'unknown placeholder {{ discount }}',
+      'contains an email address',
+      'contains a link',
+      "amount $5,000 is not in the lead's data",
+    ]);
+    expect(checkEmail(email('Hello there, call (02) 9555 0199.'), facts)).toEqual([
+      'no greeting with {{firstName}}',
+      'no sign-off with {{brokerName}}',
+      'contains a phone number',
     ]);
   });
 });

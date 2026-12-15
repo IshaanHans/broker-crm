@@ -5,6 +5,7 @@ import { PIPELINE_STAGES, isOpenStage, type Lead } from '../types';
 import { dateLabel, money } from '../lib/format';
 import { STALE_AFTER_DAYS, daysInStage, furthestStage, isStale } from '../lib/metrics';
 import { REVENUE_BANDS, summariseLead, type ClientSummary, type CoverSuggestion, type SummaryFlag } from '../lib/summary';
+import { EmailDraftModal } from './EmailDraft';
 import { useLeadActions } from './LeadActions';
 import { BrokerAvatar, Icon, STAGE_STYLE, StageBadge } from './ui';
 
@@ -30,9 +31,10 @@ function nextStep(lead: Lead, days: number): string {
 }
 
 export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void }) {
-  const { brokers, reassign, addNote, today } = useStore();
+  const { brokers, reassign, addNote, today, ai } = useStore();
   const { requestMove } = useLeadActions();
   const [note, setNote] = useState('');
+  const [drafting, setDrafting] = useState(false);
   const days = daysInStage(lead, today);
   const stale = isStale(lead, today);
   const lost = lead.status === 'Lost';
@@ -40,10 +42,11 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
   const stageIndex = PIPELINE_STAGES.indexOf(furthestStage(lead));
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // While the email draft is open, Escape closes only the draft.
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !drafting && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, drafting]);
 
   return (
     <div className="animate-fade-in fixed inset-0 z-40 flex justify-end bg-ink/30" onMouseDown={onClose}>
@@ -127,6 +130,12 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
             <p className="flex items-center gap-2 text-muted">
               <Icon name="pin" className="size-4" /> {lead.address}, {lead.city} {lead.state}
             </p>
+            {ai && (
+              <button className="btn btn-ghost mt-1 px-2.5 py-1.5 text-xs" onClick={() => setDrafting(true)}>
+                <Icon name="mail" className="size-4" /> Draft follow-up email
+                <span className="rounded bg-accent/25 px-1.5 py-px text-[10px] font-semibold tracking-wide text-ink">AI</span>
+              </button>
+            )}
           </Section>
 
           <div className="grid grid-cols-2 gap-x-6 gap-y-6">
@@ -209,6 +218,7 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
           </Section>
         </div>
       </aside>
+      {drafting && <EmailDraftModal lead={lead} onClose={() => setDrafting(false)} />}
     </div>
   );
 }

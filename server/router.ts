@@ -14,7 +14,7 @@ import { generateSampleLeads } from '../shared/sampleLeads';
 import { INSURANCE_TYPES, STAGES } from '../shared/types';
 import type { Db } from './db/client';
 import { NotFoundError, RuleError, addNote, changeLead, getLead, insertLead, leadIds, listLeads, replaceLeads } from './leads';
-import { aiSummaryFor, type AiConfig } from './ai/service';
+import { aiSummaryFor, draftEmailFor, type AiConfig } from './ai/service';
 
 export interface Context {
   db: Db;
@@ -120,6 +120,13 @@ export const appRouter = t.router({
       const lead = await getLead(ctx.db, input.id);
       if (!lead) throw new TRPCError({ code: 'NOT_FOUND', message: `Lead ${input.id} not found.` });
       return aiSummaryFor(ctx.db, ctx.ai ?? AI_OFF, lead, ctx.now(), true);
+    }),
+
+    /** A fresh follow-up email draft. Not saved: the broker edits and sends it themselves. */
+    draftEmail: procedure.input(z.object({ id: leadId })).mutation(async ({ ctx, input }) => {
+      const lead = await getLead(ctx.db, input.id);
+      if (!lead) throw new TRPCError({ code: 'NOT_FOUND', message: `Lead ${input.id} not found.` });
+      return draftEmailFor(ctx.db, ctx.ai ?? AI_OFF, lead, ctx.now());
     }),
   }),
 });
