@@ -132,7 +132,13 @@ npm test             # all 90 tests
 npm run build        # production build in dist/
 ```
 
-With the API (two terminals):
+With the API:
+
+```bash
+npm run dev:all      # the API and the app together: open http://localhost:5173 (Ctrl+C stops both)
+```
+
+Or run them separately, in two terminals:
 
 ```bash
 npm run dev:server   # the API on http://localhost:3001, data kept in server/.data
