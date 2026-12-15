@@ -1,10 +1,10 @@
 # Broker CRM Demo
 
-A lead-tracking and broker-performance CRM for insurance brokers and management, built from a 100-lead sample dataset.
+A lead-tracking and broker-performance CRM for insurance brokers and management. It comes with 120 generated sample leads covering a year of business, and any lead file in the same CSV format can be imported.
 
 **Live demo:** https://ishaanhans.github.io/broker-crm/
 
-Built with React, TypeScript and Vite, using Claude (Anthropic) as the agentic coding tool.
+Built with React, TypeScript and Vite, with an optional Node.js backend (tRPC and Drizzle on Postgres), using Claude (Anthropic) as the agentic coding tool.
 
 ## What it does
 
@@ -15,7 +15,7 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 
 ### Dashboard
 - KPIs: total leads, signed, bound premium, open quoted premium, average days to sign, and leads needing follow-up.
-- **Pipeline funnel**: how many leads reached each stage and the conversion between stages.
+- **Pipeline funnel**: how many leads reached each stage, the conversion between stages, and how many were lost at each stage.
 - **Leads created vs signed** by month.
 - **Broker performance** table: leads, signed, conversion, bound premium, open quotes, days to sign and overdue follow-ups.
 - **Follow up first**: overdue leads, with open quotes (premium at risk) listed first.
@@ -24,23 +24,42 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 ### Pipeline
 - Kanban board across the four stages (Cold → Outbound Sent → Quote Sent → Signed).
 - **Drag and drop** to move a lead. Moving to *Quote Sent* asks for the cover type and quoted premium. Moving to *Signed* asks you to confirm the bound premium, pre-filled from the quote.
-- Column totals for quoted and bound premium, days in stage on every card, search, broker filter and a "Needs follow-up" toggle.
+- While you drag an open lead, a drop zone appears for marking it **lost**.
+- Column totals for quoted and bound premium, days in stage on every card, search, broker filter, a "Needs follow-up" toggle and a link to the lost leads.
 
 ### Leads
 - A searchable, sortable table with filters for stage, broker, state, industry, insurance type and follow-up status.
 - Filters live in the URL, so dashboard tiles and rows link straight to a filtered list.
 - **Lead detail drawer**: contact details (click to email or call), business and policy details, a stage stepper, a suggested next step, broker reassignment, and notes with an activity log.
-- **New lead** form and **Export CSV** of the current filtered view.
+- **New lead** form, **Export CSV** of the current filtered view, and **Import CSV**. The import shows how many leads the file holds and lists any rows it will skip, with the reason, before replacing the data.
+
+### Lost leads
+- An open lead can be marked **Lost** from its drawer or by dragging it to the drop zone, with a reason: no response, price, went with another broker, already covered, or not a fit.
+- A lost lead keeps the stage it was lost at, so the funnel counts it up to that stage and a lost quote counts against the quote win rate.
+- Lost leads leave the pipeline board but stay in the data, filterable on the Leads page. Picking a stage in the drawer reopens one.
+- Signed leads can't be marked lost: a client who leaves after signing is a cancellation, not a lost lead.
 
 ### Client summary
-- At the top of every lead's drawer: a two-sentence summary of the client and where the lead stands, the revenue band (Micro under $250k, Small $250k–$2M, Medium $2M–$10M, Large $10M+), the covers that suit the industry (marked as held, quoted or suggested), and short flags such as "High-value prospect" or "Cross-sell". Overdue follow-ups are left to the drawer's "Next step" box, so the warning isn't shown twice.
+- At the top of every lead's drawer: a two-sentence summary of the client and where the lead stands, the revenue band (Micro under $250k, Small $250k–$2M, Medium $2M–$10M, Large $10M+), the covers that suit the industry (marked as held, quoted or suggested), and short flags such as "High-value prospect", "Cross-sell" or, for a client lost to existing cover, "Win-back". Overdue follow-ups are left to the drawer's "Next step" box, so the warning isn't shown twice.
 - It is **rule-based**, built from the lead's own fields in `src/lib/summary.ts`, and labelled that way in the app. No AI or API calls are made.
 
 ### Brokers
 - A card per broker, ranked by bound premium: stage mix, conversion versus the team average, open quotes, average premium, days to sign, quote win rate and follow-ups.
 - Jump to a broker's leads, or switch into their view.
 
-Lead changes (moves, notes, new leads, reassignments) are saved in the browser (localStorage), so the demo behaves like a working CRM. The app always opens in the management view. **Reset demo data** in the sidebar restores the original file and returns to the management view.
+### Where the data is kept
+- **In the browser (the live demo):** lead changes are saved in localStorage, so the demo behaves like a working CRM without a server.
+- **On the server (API mode):** leads are kept in Postgres behind the API and shared by everyone using it. Changes show on screen straight away and are then confirmed by the server. If the server refuses a change, for example because someone else changed the lead first, the app shows why and reloads.
+
+The app always opens in the management view. **Reset demo data** in the sidebar loads a fresh sample and returns to the management view.
+
+## The sample data
+
+The 120 leads are generated by `shared/sampleLeads.ts` and are fictional: names are made up, phone numbers use the 5550 range set aside for fiction, and emails use example.com. The generator is seeded, so it gives the same leads every time, and its dates are counted back from today, so the demo never goes stale.
+
+It aims for a realistic book of business: about a quarter signed and a quarter lost, open leads spread across the three open stages, and only a minority overdue for follow-up. Premiums scale with each client's revenue and cover type.
+
+The original 100-lead file is kept in `data/leads.csv` and can be loaded with **Import CSV**. Its dates are fixed, so almost all of its 75 open leads are now long overdue for follow-up, and no lead is ever lost. That made the dashboards look broken, which is why the default data is now generated.
 
 ## Definitions and assumptions
 
@@ -49,77 +68,101 @@ Lead changes (moves, notes, new leads, reassignments) are saved in the browser (
 | Bound premium | Sum of premium on **Signed** leads |
 | Open quotes | Sum of premium on **Quote Sent** leads (quoted, not yet won) |
 | Conversion | Signed ÷ all leads |
-| Quote win rate | Signed ÷ (Signed + Quote Sent) |
+| Quote win rate | Signed ÷ every lead that got a quote (Signed + Quote Sent + lost after a quote) |
 | Days to sign | Signed Date − Date Created |
-| Funnel | Assumes leads move through the stages in order, so a signed lead has also been contacted and quoted |
-| Needs follow-up | Days since the last status change exceed a stage limit: Cold 30, Outbound Sent 21, Quote Sent 14 (quotes go stale fastest because premium is at risk) |
+| Funnel | Assumes leads move through the stages in order, so a signed lead has also been contacted and quoted. A lost lead counts up to the stage it was lost at |
+| Open leads | Cold, Outbound Sent and Quote Sent (not Signed or Lost) |
+| Needs follow-up | An open lead whose days since the last status change exceed a stage limit: Cold 30, Outbound Sent 21, Quote Sent 14 (quotes go stale fastest because premium is at risk) |
 
-Data notes from reviewing the file: all 100 Lead IDs are unique, every Signed lead has a signed date, cover type and premium, and the 16 Quote Sent leads carry a quoted premium. Cold and Outbound Sent leads have no premium yet.
-
-## Project structure
+## How it's built
 
 ```
-src/
-  data/leads.json        Lead data converted from data/leads.csv
-  types.ts               Lead and stage types
-  store.tsx              State (useReducer), actions and localStorage persistence
-  store.test.ts          Vitest tests for saving, loading and reset
-  lib/metrics.ts         Pure functions for every KPI, funnel and broker stat
-  lib/metrics.test.ts    Vitest tests for the metrics
-  lib/summary.ts         Rule-based client summary for the lead drawer
-  lib/summary.test.ts    Vitest tests for the client summary
-  components/            Lead drawer, stage-change dialog, shared UI
-  views/                 Dashboard, Pipeline, Leads, Brokers
+shared/   Code used by both the browser and the server
+  types.ts, dates.ts, industries.ts   Lead types, stages, date helpers, covers by industry
+  leadOps.ts       The rules for changing a lead: moving stages, losing, reassigning, creating
+  csv.ts           CSV import and export
+  sampleLeads.ts   The sample data generator
+server/   The API (Node.js)
+  router.ts        tRPC procedures, with every input checked by Zod
+  leads.ts         Reading and saving leads in a transaction, with the activity log
+  db/schema.ts     Drizzle tables for leads and activities; migrations in db/migrations
+  db/client.ts     Postgres connection: PGlite locally, a real Postgres server when DATABASE_URL is set
+  app.ts, index.ts HTTP server with CORS, and startup
+src/      The React app
+  store.tsx        State and actions, saved in the browser or sent to the API
+  lib/api.ts       tRPC client, typed from the server's router
+  lib/metrics.ts   Pure functions for every KPI, funnel and broker stat
+  lib/summary.ts   Rule-based client summary for the lead drawer
+  components/      Lead drawer, stage-change and lost dialogs, shared UI
+  views/           Dashboard, Pipeline, Leads, Brokers
 ```
 
-Metrics are pure functions kept separate from the UI, so they are easy to test and could move to an API later.
+- **One set of rules.** The browser and the server both change leads through `shared/leadOps.ts`. The server is the authority; the browser applies the same rule straight away so the screen doesn't wait for the network.
+- **End-to-end types.** The browser's API client takes its types from the server's router, so a changed procedure or input is a compile error rather than a runtime bug.
+- **The database checks the rules too.** Postgres constraints enforce, for example, that only signed leads have a signed date, even if the app were bypassed.
+- **Real Postgres everywhere.** Local runs and tests use PGlite, which is Postgres compiled to WebAssembly and running inside Node, so nothing needs installing and the tests run the real migrations and SQL.
 
 ## Run it locally
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
-npm test         # all tests (metrics, client summary and saved data)
-npm run build    # production build in dist/
+npm run dev          # the app in browser-only mode: http://localhost:5173
+npm test             # all 68 tests
+npm run build        # production build in dist/
 ```
+
+With the API (two terminals):
+
+```bash
+npm run dev:server   # the API on http://localhost:3001, data kept in server/.data
+npm run dev:api      # the app, connected to the API: http://localhost:5173
+```
+
+The API reads three optional settings: `PORT` (default 3001), `DATABASE_URL` (a Postgres connection string; without it PGlite is used) and `ALLOWED_ORIGINS` (sites allowed to call it from a browser; default the dev server). After changing `server/db/schema.ts`, run `npm run db:generate` to create the migration.
+
+The API has no sign-in yet, so anyone who can reach it can change any lead. It is for local use until Microsoft sign-in is added.
 
 ## Deploy
 
-**GitHub Pages:** push to `main`, then in the repo go to **Settings → Pages → Source: GitHub Actions**. The included workflow tests, builds and publishes the site.
+**GitHub Pages:** push to `main`, then in the repo go to **Settings → Pages → Source: GitHub Actions**. The included workflow tests, builds and publishes the site in browser-only mode.
 
 **Vercel:** import the repo. It detects Vite automatically (build `npm run build`, output `dist`).
 
 ## How I built this
 
-I built the first version with Claude in the Claude app, then continued in **Claude Code** for later changes: the insurance type filter, polish fixes, the client summary and these README updates. Claude wrote most of the code. My role was deciding what to build, reviewing the result and directing changes.
+I built the first version with Claude in the Claude app, then continued in **Claude Code** for later changes: the insurance type filter, polish fixes, the client summary, the generated data and CSV import, the Lost stage, the backend and these README updates. Claude wrote most of the code. My role was deciding what to build, reviewing the result and directing changes.
 
 **The first version.** I gave Claude a brief for the CRM and the lead file. The file was named leads.csv but was actually an Excel workbook, so the first step was converting it to CSV and JSON and checking data quality: all 100 Lead IDs are unique, every Signed lead has a signed date, cover type and premium, and only Quote Sent and Signed leads carry a premium. We chose React and TypeScript, and kept every metric as a pure function in metrics.ts with Vitest tests, so the numbers could be checked separately from the UI. The first version was reviewed in a browser at desktop and phone width. That review caught a CSS issue that broke the filter layout, and showed that marking every overdue card in red made the pipeline unreadable, so the stale styling was toned down. Later I decided to keep the client summary rule-based rather than calling the Claude API, because the demo is a static site and an API key in the browser would be exposed.
 
 **How I worked after that**
 - **One change at a time, with clear requirements.** For example, the client summary came with its revenue bands, cover rules, flag examples, the label it had to carry, and the tests it needed.
-- **Tests and build before every commit.** The metrics and the client summary are pure functions with Vitest tests, including revenue band boundaries and every lead in the sample data. There are 30 tests in total.
+- **Tests and build before every commit.** There are 68 tests: the metrics, the client summary, the sample data, CSV import, saved data, and the API, which is tested against a real in-memory Postgres and over real HTTP with the browser's own client.
 - **Reviewing the diff, then a commit per change.** The git history shows each feature and fix separately.
-- **Checking in a real browser, not just in code.** I took screenshots of the running app at desktop and phone width (390px) with headless Chrome, and checked every page for content running off the screen.
+- **Checking in a real browser, not just in code.** I took screenshots of the running app at desktop and phone width (390px) with headless Chrome, checked every page for content running off the screen, and drove the app against the API, including a change refused by the server and the API being down.
 
 **What reviewing caught**
 - **A duplicated warning.** The client summary repeated the "Next step" box's overdue warning, so I removed it from the summary. Removing it would have left an overdue quote labelled "within the follow-up window", so that line is now neutral, and a test covers it.
 - **A mobile layout bug.** The phone-width check found the lower dashboard cards spilling past the screen edge. It was a CSS grid with no column size on small screens, fixed in two lines.
 - **Problems that only appear in a broker's view,** which has fewer leads. These were funnel labels overflowing narrow bars, and a monthly chart that skipped empty months instead of showing zeros.
-- **A confusing saved setting.** Coming back to the demo, I only saw Daniel Costa's leads, because the "Viewing as" choice was being saved with the data. It now always opens in the management view, and Reset demo data returns to it too.
-- **Small polish:** "1 policies", and a stray space in `Showing only <broker>'s leads`.
+- **A confusing saved setting.** Coming back to the demo, I only saw one broker's leads, because the "Viewing as" choice was being saved with the data. It now always opens in the management view, and Reset demo data returns to it too.
+- **Unrealistic data.** With no way to lose a lead, every unsigned lead had to be recent, so the first generated sample showed a spike of new leads in the last two months. Adding the Lost stage let the sample cover a full year.
+- **Small polish:** "1 policies", a stray space in `Showing only <broker>'s leads`, and a lost lead's drawer showing the same date twice.
 
 **Decisions I made**
 - **The metric definitions and follow-up limits are my assumptions,** listed in the table above, so they can be challenged and tuned.
+- **The live demo stays browser-only.** It runs without a server, so it can't be broken or filled with junk by visitors, while the API version runs locally until it has sign-in.
 
 ## What I'd build next
 
-- A backend (Node.js, tRPC and Drizzle on Postgres) with Microsoft 365 sign-in and role-based access, so brokers only see their own book.
-- **AI broker tools:** a client summary and suggested next step generated from the lead's details and notes, and a first-draft quote email, using the Claude API.
-  - **Why the demo's summary is rule-based:** the demo is a static site with no server. Calling the Claude API from the browser would expose the API key to anyone who opens the developer tools, so the demo uses rules instead and says so.
+- **Deploy the API to Azure** with Azure Database for PostgreSQL and secrets in Azure Key Vault, deployed by GitHub Actions.
+- **Microsoft 365 sign-in** (Entra ID) and role-based access, so brokers only see their own book and the API is safe to put online.
+- **AI broker tools:** a client summary and suggested next step generated from the lead's details and notes, and a first-draft follow-up email, using the Claude API.
+  - **Why the demo's summary is rule-based:** the live demo is a static site with no server. Calling the Claude API from the browser would expose the API key to anyone who opens the developer tools, so the demo uses rules instead and says so.
   - **Production approach:** a server-side tRPC endpoint hosted on Azure calls the Claude API.
     - **API key:** kept in a secret store such as Azure Key Vault, never in the browser or the code.
     - **Access:** the browser sends only the lead ID. The server loads the lead itself and checks the signed-in broker is allowed to see it, so changing the ID can't expose another broker's client.
     - **Minimal data:** only the fields the summary needs are sent (industry, size, stage, dates, cover, premium and notes). Names, emails, phone numbers and addresses are not sent, and personal details are removed from notes first.
     - **Output checks:** the response must match the expected structure, and any figures it quotes must match the lead's data. If a check fails, the app falls back to the rule-based summary.
+    - **Cost limits:** a daily limit per user and caching, so the feature can't run up the bill.
     - **Privacy:** check the API provider's data retention and processing location, and the Australian Privacy Act rules on sending personal information overseas, before going live.
-- Renewal tracking for signed policies, and a "Lost" stage so dead quotes stop counting as open pipeline.
+- **Renewal tracking** for signed policies.
