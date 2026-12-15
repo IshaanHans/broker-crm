@@ -14,8 +14,8 @@ describe('summarise', () => {
   it('counts every lead once across the stages', () => {
     expect(s.total).toBe(100);
     expect(Object.values(s.byStage).reduce((a, b) => a + b, 0)).toBe(100);
-    expect(s.byStage).toEqual({ Cold: 31, 'Outbound Sent': 28, 'Quote Sent': 16, Signed: 25, Lost: 0 });
-    expect(s.open).toBe(75);
+    expect(s.byStage).toEqual({ Cold: 9, 'Outbound Sent': 21, 'Quote Sent': 14, Signed: 32, Lost: 24 });
+    expect(s.open).toBe(44);
   });
 
   it('separates bound premium (signed) from open pipeline (quoted)', () => {
@@ -26,8 +26,9 @@ describe('summarise', () => {
   });
 
   it('computes conversion and quote win rates', () => {
-    expect(s.conversionRate).toBeCloseTo(0.25);
-    expect(s.quoteWinRate).toBeCloseTo(25 / 41);
+    expect(s.conversionRate).toBeCloseTo(0.32);
+    // 32 signed of 59 quoted: 32 signed + 14 open quotes + 13 lost after a quote
+    expect(s.quoteWinRate).toBeCloseTo(32 / 59);
   });
 
   it('handles an empty list without dividing by zero', () => {
@@ -76,9 +77,9 @@ describe('lost leads', () => {
 describe('funnel', () => {
   it('treats later stages as having passed earlier ones', () => {
     const f = funnel(leads);
-    expect(f.map((r) => r.reached)).toEqual([100, 69, 41, 25]);
+    expect(f.map((r) => r.reached)).toEqual([100, 88, 59, 32]);
     expect(f[0].fromPrevious).toBeNull();
-    expect(f[3].fromPrevious).toBeCloseTo(25 / 41);
+    expect(f[3].fromPrevious).toBeCloseTo(32 / 59);
   });
 });
 
@@ -113,7 +114,7 @@ describe('monthly', () => {
   it('adds up to the totals', () => {
     const m = monthly(leads);
     expect(m.reduce((a, r) => a + r.created, 0)).toBe(100);
-    expect(m.reduce((a, r) => a + r.signed, 0)).toBe(25);
+    expect(m.reduce((a, r) => a + r.signed, 0)).toBe(32);
   });
 });
 

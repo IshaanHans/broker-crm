@@ -21,7 +21,7 @@ describe('parseCsv', () => {
 });
 
 describe('parseLeadsCsv', () => {
-  it('imports the original sample file exactly as the app had it', () => {
+  it('imports the example file exactly as the app has it', () => {
     const text = readFileSync(new URL('../data/leads.csv', import.meta.url), 'utf8');
     const { leads, errors } = parseLeadsCsv(text);
     expect(errors).toEqual([]);

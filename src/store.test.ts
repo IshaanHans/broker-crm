@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import original from './data/leads.json';
+import example from './data/leads.json';
 import type { Lead } from './types';
 import { load, reducer, sampleLeads } from './store';
 
@@ -39,7 +39,7 @@ describe('load', () => {
   });
 
   it('ignores changes saved against the old data', () => {
-    store['broker-crm-demo:v1'] = JSON.stringify({ leads: original });
+    store['broker-crm-demo:v1'] = JSON.stringify({ leads: example });
     expect(load()).toEqual({ leads: SEED, viewer: 'all' });
   });
 });
@@ -47,13 +47,13 @@ describe('load', () => {
 describe('reset', () => {
   it('restores the sample data and returns to the management view', () => {
     const edited = [{ ...SEED[0], status: 'Signed' as const }, ...SEED.slice(1)];
-    expect(reducer({ leads: edited, viewer: 'Marcus Reilly' }, { type: 'reset' })).toEqual({ leads: SEED, viewer: 'all' });
+    expect(reducer({ leads: edited, viewer: 'Sam Patel' }, { type: 'reset' })).toEqual({ leads: SEED, viewer: 'all' });
   });
 });
 
 describe('replace', () => {
   it('swaps in imported leads, brokers and all, and shows the management view', () => {
-    const imported = original as Lead[];
+    const imported = example as Lead[];
     expect(reducer({ leads: SEED, viewer: 'Chloe Tan' }, { type: 'replace', leads: imported })).toEqual({ leads: imported, viewer: 'all' });
   });
 });

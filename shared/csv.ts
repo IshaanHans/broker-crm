@@ -1,7 +1,7 @@
 /**
  * Lead CSV import and export, shared by the browser and the server.
  *
- * The columns match the original sample file, so a file exported here imports back in unchanged,
+ * The columns match the example file, data/leads.csv, so a file exported here imports back in unchanged,
  * and any CSV with these headers (in any order) can be imported.
  */
 import { isISODate } from './dates';
@@ -28,7 +28,7 @@ export const CSV_COLUMNS = [
   ['Signed Date', 'signedDate'],
   ['Insurance Type', 'insuranceType'],
   ['Premium (AUD)', 'premium'],
-  // Optional: only lost leads use these. Files without them, like the original sample, still import.
+  // Optional: only lost leads use these. Files without them still import.
   ['Lost From Stage', 'lostFrom'],
   ['Lost Reason', 'lostReason'],
 ] as const satisfies readonly (readonly [string, keyof Lead])[];

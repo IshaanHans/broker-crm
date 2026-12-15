@@ -11,7 +11,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "sample:file": "tsx scripts/sample-file.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

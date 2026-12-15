@@ -111,7 +111,7 @@ describe('leads.create', () => {
 });
 
 describe('leads.importCsv', () => {
-  it('replaces every lead with the original sample file', async () => {
+  it('replaces every lead with the example file', async () => {
     const csv = readFileSync(new URL('../data/leads.csv', import.meta.url), 'utf8');
     expect(await api().leads.importCsv({ csv })).toEqual({ imported: 100, errors: [] });
     const leads = await api().leads.list();
