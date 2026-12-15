@@ -5,8 +5,8 @@ Read this first in a new session. README.md is the public write-up; this file is
 ## Goal
 
 A portfolio CRM for an Australian insurance brokerage, built to show Node.js, TypeScript, tRPC, Drizzle,
-React, the Claude API and Azure. **Never name any other company or describe where the idea or
-brief came from** anywhere: code, commits, README, UI, this file. The project is presented as the owner's own.
+React, the Claude API and Azure. **Keep all names, data and branding fictional or generic** in code,
+commits, the README, the UI and this file (e.g. `example.com` emails, "Example Insurance Brokers").
 
 - Repo: https://github.com/IshaanHans/broker-crm (public). Live demo: https://ishaanhans.github.io/broker-crm/
 - The live demo is **browser-only by design** (data in localStorage, rule-based summary, no AI).
@@ -27,8 +27,9 @@ brief came from** anywhere: code, commits, README, UI, this file. The project is
 - **Stop only processes you started.** If ports are busy, find out whose they are before acting.
 - Don't commit `.vscode/` (the user's editor settings).
 - Git commits are authored as `Ishaan Hans <121124218+IshaanHans@users.noreply.github.com>` (set
-  globally, so they count on the user's GitHub contribution graph). History was rewritten once on
-  2026-12-15 to fix the email on older commits; don't rewrite history again without being asked.
+  globally, so they count on the user's GitHub contribution graph). History has been rewritten
+  with the user's approval: older commits' author email (2026-12-15) and the CLAUDE.md commit
+  (2026-12-16), keeping all dates. Never rewrite history or force-push without being asked.
 - Write user-facing text in plain Australian English. Dates in data are `YYYY-MM-DD` strings.
 
 ## Security rules
@@ -116,7 +117,8 @@ resets the local database to the sample leads. CI (`.github/workflows/deploy.yml
 - Excel import: `shared/xlsx.ts`, written without a library because npm's `xlsx` is an old,
   vulnerable version. Files are recognised by content. Day-first text dates are read.
 - Light, dark and auto themes: colours are tokens in `src/index.css`, and `.dark` swaps them.
-- `npm run dev:all`.
+- `npm run dev:all`, and an API that checks its port before opening the database.
+- Housekeeping: this file, and every commit linked to the owner's GitHub account (noreply email).
 
 **Phase 1: backend, locally (done).**
 - tRPC + Drizzle on Postgres. PGlite, i.e. real Postgres compiled to WebAssembly, is used locally and
@@ -158,8 +160,9 @@ resets the local database to the sample leads. CI (`.github/workflows/deploy.yml
 - The production JS bundle is about 680 kB (Recharts). Code-splitting would help, but nothing breaks.
 - Harmless warnings: Node's `module.register()` deprecation from tsx/Vite, and GitHub's notice that
   `deploy-pages@v4` uses Node 20.
-- The very first commits' history still contains an earlier lead file (the user chose to keep
-  history; today `data/` holds generated leads only).
+- The earliest commits contain an older sample lead file. History is otherwise kept as it is, and
+  `data/` now holds generated leads only.
+- `.vscode/` (the owner's editor settings) is untracked on purpose; leave it out of commits.
 - Browser test scripts live in the session scratchpad, not the repo, so there are no committed
   end-to-end tests.
 - Ideas from the README's "What I'd build next": renewal tracking for signed policies.
@@ -172,9 +175,16 @@ resource.** Set a budget alert first.
 
 - **API hosting:**
   - Azure App Service (Linux, Node LTS) or Azure Container Apps (can scale to zero). Compare cost.
-  - The server already reads `PORT` and `DATABASE_URL`, and runs migrations on startup.
-- **Database:** Azure Database for PostgreSQL Flexible Server (Burstable tier), with SSL. Point
-  `DATABASE_URL` at it. The node-postgres path in `server/db/client.ts` already exists.
+  - The server already reads `PORT` and `DATABASE_URL`, and runs migrations on startup (fine for a
+    single instance; with several, run migrations as a deploy step instead).
+  - **Needs a production start command first:** `npm run start:server` runs through `tsx`, a
+    devDependency that a production install leaves out. Build the server to JavaScript (e.g. esbuild
+    or `tsc`) and start it with plain `node`, or make `tsx` a dependency.
+  - Node: local is 26, CI uses 22; use an LTS version Azure supports (22 or 24).
+  - Health check: GET `/health` (a tRPC query returning `{ ok: true }`).
+- **Database:** Azure Database for PostgreSQL Flexible Server (Burstable tier). Point `DATABASE_URL`
+  at it; the node-postgres path in `server/db/client.ts` already exists. **SSL:** Azure requires TLS,
+  and `client.ts` sets no SSL option, so add one (or `sslmode=require` in the URL) and test it.
 - **Secrets:**
   - Store `ANTHROPIC_API_KEY` in Azure Key Vault.
   - Give the API a system-assigned managed identity with the "Key Vault Secrets User" role.
