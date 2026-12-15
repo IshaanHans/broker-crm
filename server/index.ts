@@ -7,6 +7,7 @@
  * - ALLOWED_ORIGINS: comma-separated sites allowed to call the API from a browser. Default: the Vite dev server.
  * - ANTHROPIC_API_KEY: turns on the AI summary and email draft (Claude Haiku 5.5). Locally it is read from .env, which git ignores.
  * - AI_DAILY_LIMIT: the most AI requests per day, across everyone. Default 50.
+ * - BROKERAGE_NAME: the brokerage named in AI email drafts. Default "Example Insurance Brokers".
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,7 @@ const hasKey = !!apiKey && apiKey !== 'paste-your-key-here';
 const ai: AiConfig = {
   model: hasKey ? claudeModel(new Anthropic({ apiKey, timeout: 30_000 })) : null,
   dailyLimit: Number(process.env.AI_DAILY_LIMIT ?? 50),
+  brokerageName: process.env.BROKERAGE_NAME?.trim() || undefined,
 };
 console.log(hasKey ? `AI features on (${AI_MODEL}, up to ${ai.dailyLimit} requests a day).` : 'AI features off: no ANTHROPIC_API_KEY in .env.');
 

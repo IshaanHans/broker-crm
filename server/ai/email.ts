@@ -13,11 +13,15 @@ export const aiEmailSchema = z.object({
 });
 export type AiEmail = z.infer<typeof aiEmailSchema>;
 
+/** Used when BROKERAGE_NAME isn't set. Fictional, like the sample data's example.com addresses. */
+export const DEFAULT_BROKERAGE_NAME = 'Example Insurance Brokers';
+
 /** The only placeholders a draft may use, and where each value comes from. */
 export const PLACEHOLDERS = {
   firstName: (lead: Lead) => lead.contactName.trim().split(/\s+/)[0] || 'there',
   businessName: (lead: Lead) => lead.clientName,
   brokerName: (lead: Lead) => lead.broker,
+  brokerageName: (_lead: Lead, brokerageName: string) => brokerageName,
 } as const;
 
 export const EMAIL_SYSTEM = `You draft follow-up emails for insurance brokers at an Australian brokerage that places
@@ -38,6 +42,8 @@ Placeholders - names are deliberately withheld, so use exactly these:
 - {{firstName}} in the greeting, e.g. "Hi {{firstName}},"
 - {{businessName}} if you refer to the client's business by name
 - {{brokerName}} in the sign-off
+- {{brokerageName}} for the brokerage, e.g. "I'm {{brokerName}} from {{brokerageName}}", and
+  after the broker's name in the sign-off
 Use no other placeholders, names, email addresses, phone numbers or links.
 
 Rules:
@@ -65,7 +71,7 @@ export function checkEmail(out: AiEmail, facts: LeadFacts): string[] {
 }
 
 /** Puts the real names in. Runs only after the draft has passed its checks. */
-export function fillEmail(out: AiEmail, lead: Lead): AiEmail {
-  const fill = (s: string) => s.replace(/\{\{(\w+)\}\}/g, (_, key: keyof typeof PLACEHOLDERS) => PLACEHOLDERS[key](lead));
+export function fillEmail(out: AiEmail, lead: Lead, brokerageName: string = DEFAULT_BROKERAGE_NAME): AiEmail {
+  const fill = (s: string) => s.replace(/\{\{(\w+)\}\}/g, (_, key: keyof typeof PLACEHOLDERS) => PLACEHOLDERS[key](lead, brokerageName));
   return { subject: fill(out.subject), body: fill(out.body) };
 }

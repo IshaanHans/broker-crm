@@ -20,6 +20,8 @@ export interface AiConfig {
   model: AiModel | null;
   /** The most AI requests allowed per day, across everyone and every feature. */
   dailyLimit: number;
+  /** The brokerage named in email drafts; filled in by the server, never sent to the model. */
+  brokerageName?: string;
 }
 
 type Unavailable = { status: 'unavailable'; reason: 'not_configured' | 'daily_limit' | 'refused' | 'failed'; message: string };
@@ -113,5 +115,5 @@ export async function draftEmailFor(db: Db, ai: AiConfig, lead: Lead, now: Date)
   const facts: LeadFacts = leadFacts(lead, now);
   const run = await runModel(db, { ...ai, model }, now, { name: 'email draft', leadId: lead.id }, () => model.email(facts), (out) => checkEmail(out, facts));
   if (!run.ok) return run.result;
-  return { status: 'ready', email: fillEmail(run.output, lead), model: model.id };
+  return { status: 'ready', email: fillEmail(run.output, lead, ai.brokerageName), model: model.id };
 }

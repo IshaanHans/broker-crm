@@ -32,7 +32,7 @@ const goodEmail = (facts: LeadFacts): ModelResult<AiEmail> => ({
   kind: 'ok',
   output: {
     subject: `Your ${facts.insuranceType ?? 'insurance'} quote`,
-    body: `Hi {{firstName}},\n\nJust following up on the quote for {{businessName}}${facts.premiumText ? ` at ${facts.premiumText}` : ''}. Happy to answer any questions.\n\nKind regards,\n{{brokerName}}`,
+    body: `Hi {{firstName}},\n\nIt's {{brokerName}} from {{brokerageName}}, just following up on the quote for {{businessName}}${facts.premiumText ? ` at ${facts.premiumText}` : ''}. Happy to answer any questions.\n\nKind regards,\n{{brokerName}}`,
   },
 });
 const goodAnswer = (facts: LeadFacts): ModelResult<AiSummary> => ({
@@ -176,11 +176,19 @@ describe('ai.draftEmail', () => {
     if (result.status !== 'ready') return;
     expect(result.email.body).toContain(`Hi ${lead.contactName.split(' ')[0]},`);
     expect(result.email.body).toContain(lead.clientName);
+    expect(result.email.body).toContain(`from Example Insurance Brokers`);
     expect(result.email.body.endsWith(lead.broker)).toBe(true);
     expect(result.email.body).not.toContain('{{');
 
     const payload = JSON.stringify(sent[0]);
     for (const secret of [lead.clientName, lead.contactName, lead.contactEmail, lead.broker]) expect(payload).not.toContain(secret);
+  });
+
+  it('names the brokerage from the server settings', async () => {
+    const lead = await firstLead('Cold');
+    const result = await api({ model: fake, dailyLimit: 5, brokerageName: 'Harbour Lane Brokers' }).ai.draftEmail({ id: lead.id });
+    expect(result.status === 'ready' && result.email.body).toContain(`${lead.broker} from Harbour Lane Brokers`);
+    expect(JSON.stringify(sent)).not.toContain('Harbour Lane');
   });
 
   it('writes a fresh draft each time, sharing the daily limit with summaries', async () => {
@@ -216,7 +224,7 @@ describe('checkEmail', () => {
   const email = (body: string, subject = 'Your quote'): AiEmail => ({ subject, body });
 
   it('accepts a draft with the allowed placeholders and real figures', () => {
-    expect(checkEmail(email('Hi {{firstName}},\n\nThe quote for {{businessName}} is $6,300.\n\nThanks,\n{{brokerName}}'), facts)).toEqual([]);
+    expect(checkEmail(email('Hi {{firstName}},\n\nThe quote for {{businessName}} is $6,300.\n\nThanks,\n{{brokerName}}\n{{brokerageName}}'), facts)).toEqual([]);
   });
 
   it('rejects unknown placeholders, contact details and made-up figures', () => {

@@ -51,7 +51,7 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 
 ### AI follow-up email draft (API mode)
 - **Draft follow-up email** in the lead drawer asks Claude for an email that suits the stage: an introduction for a cold lead, a request for quote details, a quote follow-up, a cross-sell check-in for a signed client, or a pre-renewal check-in for a lost one.
-- **Names never reach the model.** Claude gets the same facts as the summary and writes `{{firstName}}`, `{{businessName}}` and `{{brokerName}}`; the server fills in the real names only after the draft passes its checks.
+- **Names never reach the model.** Claude gets the same facts as the summary and writes `{{firstName}}`, `{{businessName}}`, `{{brokerName}}` and `{{brokerageName}}`; the server fills in the real names only after the draft passes its checks.
 - **Checked like the summary:** only those placeholders are allowed, there must be a greeting and sign-off, no email addresses, links or phone numbers (the model was given none, so any would be made up), and every figure must match the lead.
 - The broker edits the draft, then copies it or opens it in their email app, addressed to the contact. Drafts aren't saved, so **Write another** gives a fresh one; each counts towards the same daily limit.
 
@@ -132,7 +132,7 @@ npm run dev:server   # the API on http://localhost:3001, data kept in server/.da
 npm run dev:api      # the app, connected to the API: http://localhost:5173
 ```
 
-The API reads these optional settings: `PORT` (default 3001), `DATABASE_URL` (a Postgres connection string; without it PGlite is used), `ALLOWED_ORIGINS` (sites allowed to call it from a browser; default the dev server), `ANTHROPIC_API_KEY` (turns on the AI features) and `AI_DAILY_LIMIT` (default 50). Locally, put secrets in a `.env` file in the project root, which git ignores. Never give a secret a `VITE_` prefix: Vite builds those into the browser bundle. After changing `server/db/schema.ts`, run `npm run db:generate` to create the migration.
+The API reads these optional settings: `PORT` (default 3001), `DATABASE_URL` (a Postgres connection string; without it PGlite is used), `ALLOWED_ORIGINS` (sites allowed to call it from a browser; default the dev server), `ANTHROPIC_API_KEY` (turns on the AI features), `AI_DAILY_LIMIT` (default 50) and `BROKERAGE_NAME` (the brokerage named in email drafts; default "Example Insurance Brokers"). Locally, put secrets in a `.env` file in the project root, which git ignores. Never give a secret a `VITE_` prefix: Vite builds those into the browser bundle. After changing `server/db/schema.ts`, run `npm run db:generate` to create the migration.
 
 The API has no sign-in yet, so anyone who can reach it can change any lead. It is for local use until Microsoft sign-in is added.
 
