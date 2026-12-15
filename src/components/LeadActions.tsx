@@ -14,7 +14,7 @@ interface LeadActions {
 const Ctx = createContext<LeadActions | null>(null);
 
 export function LeadActionsProvider({ children }: { children: ReactNode }) {
-  const { leads, dispatch } = useStore();
+  const { leads, move } = useStore();
   const [openId, setOpenId] = useState<string | null>(null);
   const [pending, setPending] = useState<{ lead: Lead; to: Stage } | null>(null);
 
@@ -24,9 +24,9 @@ export function LeadActionsProvider({ children }: { children: ReactNode }) {
       // Only open leads can be lost.
       if (to === 'Lost' && !isOpenStage(lead.status)) return;
       if (to === 'Quote Sent' || to === 'Signed' || to === 'Lost') setPending({ lead, to });
-      else dispatch({ type: 'move', id: lead.id, status: to });
+      else move(lead.id, { status: to });
     },
-    [dispatch],
+    [move],
   );
 
   const openLead = useCallback((id: string) => setOpenId(id), []);
@@ -41,7 +41,7 @@ export function LeadActionsProvider({ children }: { children: ReactNode }) {
           lead={pending.lead}
           onCancel={() => setPending(null)}
           onConfirm={(lostReason) => {
-            dispatch({ type: 'move', id: pending.lead.id, status: 'Lost', lostReason });
+            move(pending.lead.id, { status: 'Lost', lostReason });
             setPending(null);
           }}
         />
@@ -52,7 +52,7 @@ export function LeadActionsProvider({ children }: { children: ReactNode }) {
           to={pending.to}
           onCancel={() => setPending(null)}
           onConfirm={(insuranceType, premium) => {
-            dispatch({ type: 'move', id: pending.lead.id, status: pending.to, insuranceType, premium });
+            move(pending.lead.id, { status: pending.to, insuranceType, premium });
             setPending(null);
           }}
         />

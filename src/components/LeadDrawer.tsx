@@ -29,7 +29,7 @@ function nextStep(lead: Lead, days: number): string {
 }
 
 export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void }) {
-  const { brokers, dispatch, today } = useStore();
+  const { brokers, reassign, addNote, today } = useStore();
   const { requestMove } = useLeadActions();
   const [note, setNote] = useState('');
   const days = daysInStage(lead, today);
@@ -163,7 +163,7 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
                 aria-label="Assigned broker"
                 className="field max-w-60"
                 value={lead.broker}
-                onChange={(e) => dispatch({ type: 'reassign', id: lead.id, broker: e.target.value })}
+                onChange={(e) => reassign(lead.id, e.target.value)}
               >
                 {brokers.map((b) => (
                   <option key={b}>{b}</option>
@@ -178,7 +178,7 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!note.trim()) return;
-                dispatch({ type: 'note', id: lead.id, text: note.trim() });
+                addNote(lead.id, note.trim());
                 setNote('');
               }}
             >

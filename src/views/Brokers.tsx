@@ -7,7 +7,7 @@ import { BrokerAvatar, STAGE_STYLE } from '../components/ui';
 import { PageHeader } from './Dashboard';
 
 export function Brokers() {
-  const { leads, brokers, viewer, dispatch, today } = useStore();
+  const { leads, brokers, viewer, setViewer, today } = useStore();
   const stats = brokerStats(leads, today);
   const teamConversion = leads.length ? leads.filter((l) => l.status === 'Signed').length / leads.length : 0;
 
@@ -66,7 +66,7 @@ export function Brokers() {
                 <button
                   className="btn btn-ghost flex-1 justify-center"
                   onClick={() => {
-                    dispatch({ type: 'viewer', viewer: b.broker });
+                    setViewer(b.broker);
                     navigate('/pipeline');
                   }}
                   title={`Switch to ${b.broker}'s view`}

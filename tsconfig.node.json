@@ -15,7 +15,7 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node", "vite/client"]
   },
   "include": ["server", "**/*.test.ts", "scripts", "vite.config.ts", "drizzle.config.ts"]
 }

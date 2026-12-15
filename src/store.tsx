@@ -1,8 +1,18 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { parseLeadsCsv } from '../shared/csv';
 import { generateSampleLeads } from '../shared/sampleLeads';
 import { toISODate } from './lib/metrics';
-import { moveLead, nextLeadId, reassignLead, type ChangeResult } from '../shared/leadOps';
-import type { Activity, Lead, Stage, Viewer } from './types';
+import { createApi, type Api } from './lib/api';
+import { moveLead, newLead, nextLeadId, reassignLead, type ChangeResult, type MoveInput, type NewLeadInput } from '../shared/leadOps';
+import type { Activity, Lead, Viewer } from './types';
+
+/**
+ * Where the leads live:
+ * - local (default, and the GitHub Pages demo): in this browser's localStorage.
+ * - api: on the server at VITE_API_URL (`npm run dev:api`), shared by everyone using it.
+ * Components don't need to know which: they call the same store actions either way.
+ */
+const API_URL: string | undefined = import.meta.env.VITE_API_URL || undefined;
 
 // v2: the sample data changed, so changes saved against the old data are not loaded.
 const STORAGE_KEY = 'broker-crm-demo:v2';
@@ -16,12 +26,15 @@ interface State {
 }
 
 type Action =
-  | { type: 'move'; id: string; status: Stage; insuranceType?: string | null; premium?: number | null; lostReason?: string }
-  | { type: 'update'; id: string; changes: Partial<Lead> }
+  | ({ type: 'move'; id: string } & MoveInput)
   | { type: 'reassign'; id: string; broker: string }
   | { type: 'note'; id: string; text: string }
   | { type: 'add'; lead: Lead }
   | { type: 'replace'; leads: Lead[] }
+  /** The server's copy of every lead; keeps the current viewer. */
+  | { type: 'sync'; leads: Lead[] }
+  /** The server's saved copy of one lead replaces the optimistic one (or is added if new). */
+  | { type: 'upsert'; lead: Lead }
   | { type: 'viewer'; viewer: Viewer }
   | { type: 'reset' };
 
@@ -51,8 +64,6 @@ export function reducer(state: State, action: Action): State {
       const { id, type: _type, ...input } = action;
       return apply(id, (l) => moveLead(l, input, toISODate(new Date())));
     }
-    case 'update':
-      return patch(action.id, (l) => ({ ...l, ...action.changes }));
     case 'reassign':
       return apply(action.id, (l) => reassignLead(l, action.broker));
     case 'note':
@@ -62,6 +73,12 @@ export function reducer(state: State, action: Action): State {
     case 'replace':
       // An imported file replaces every lead; the management view shows all of them.
       return { leads: action.leads, viewer: 'all' };
+    case 'sync':
+      return { ...state, leads: action.leads };
+    case 'upsert':
+      return state.leads.some((l) => l.id === action.lead.id)
+        ? patch(action.lead.id, () => action.lead)
+        : { ...state, leads: [action.lead, ...state.leads] };
     case 'viewer':
       return { ...state, viewer: action.viewer };
     case 'reset':
@@ -84,40 +101,131 @@ export function load(): State {
   return { leads: sampleLeads(), viewer: 'all' };
 }
 
+export type SyncStatus = { mode: 'local' } | { mode: 'api'; state: 'loading' | 'ready' | 'error'; error?: string };
+
 interface Store extends State {
-  dispatch: React.Dispatch<Action>;
   brokers: string[];
   /** Leads visible to the current viewer (all for management, own leads for a broker). */
   visibleLeads: Lead[];
   today: Date;
-  nextId: () => string;
+  sync: SyncStatus;
+  /** The last change the server refused or couldn't save, shown to the user. */
+  notice: string | null;
+  dismissNotice: () => void;
+  setViewer: (viewer: Viewer) => void;
+  move: (id: string, input: MoveInput) => void;
+  reassign: (id: string, broker: string) => void;
+  addNote: (id: string, text: string) => void;
+  createLead: (input: NewLeadInput) => Promise<Lead>;
+  /** Replaces every lead with those in a CSV file; nothing changes if no row is usable. */
+  importCsv: (csv: string) => Promise<{ imported: number; errors: string[] }>;
+  reset: () => Promise<void>;
+  /** API mode: load the leads from the server again. */
+  reload: () => Promise<void>;
 }
 
 const Ctx = createContext<Store | null>(null);
 
-export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, undefined, load);
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export function StoreProvider({ children, apiUrl = API_URL }: { children: ReactNode; apiUrl?: string }) {
+  const api = useRef<Api | null>(apiUrl ? createApi(apiUrl) : null).current;
+  // In API mode the leads come from the server, so start empty and load them.
+  const [state, dispatch] = useReducer(reducer, undefined, (): State => (api ? { leads: [], viewer: 'all' } : load()));
+  const [sync, setSync] = useState<SyncStatus>(api ? { mode: 'api', state: 'loading' } : { mode: 'local' });
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    if (!api) return;
+    try {
+      dispatch({ type: 'sync', leads: await api.leads.list.query() });
+      setSync({ mode: 'api', state: 'ready' });
+    } catch (e) {
+      setSync({ mode: 'api', state: 'error', error: message(e) });
+    }
+  }, [api]);
 
   useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  useEffect(() => {
+    if (api) return; // the server keeps the data
     try {
       // Only lead changes are saved; "Viewing as" resets on every visit.
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ leads: state.leads }));
     } catch {
       /* ignore quota / private mode */
     }
-  }, [state.leads]);
+  }, [api, state.leads]);
+
+  /**
+   * Shows a change straight away, then saves it on the server and swaps in the saved copy.
+   * If the server refuses, the leads are reloaded so the screen matches what was saved.
+   */
+  const save = useCallback(
+    (optimistic: Action, call: (api: Api) => Promise<Lead>) => {
+      dispatch(optimistic);
+      if (!api) return;
+      call(api).then(
+        (lead) => dispatch({ type: 'upsert', lead }),
+        (e) => {
+          setNotice(`Couldn't save that change: ${message(e)}`);
+          void reload();
+        },
+      );
+    },
+    [api, reload],
+  );
 
   const value = useMemo<Store>(() => {
     const brokers = [...new Set(state.leads.map((l) => l.broker))].sort();
     return {
       ...state,
-      dispatch,
       brokers,
       visibleLeads: state.viewer === 'all' ? state.leads : state.leads.filter((l) => l.broker === state.viewer),
       today: new Date(),
-      nextId: () => nextLeadId(state.leads.map((l) => l.id)),
+      sync,
+      notice,
+      dismissNotice: () => setNotice(null),
+      setViewer: (viewer) => dispatch({ type: 'viewer', viewer }),
+      move: (id, input) => save({ type: 'move', id, ...input }, (a) => a.leads.move.mutate({ id, ...input } as Parameters<Api['leads']['move']['mutate']>[0])),
+      reassign: (id, broker) => save({ type: 'reassign', id, broker }, (a) => a.leads.reassign.mutate({ id, broker })),
+      addNote: (id, text) => save({ type: 'note', id, text }, (a) => a.leads.addNote.mutate({ id, text })),
+      createLead: async (input) => {
+        if (api) {
+          // The server picks the ID, so wait for it before showing the lead.
+          const lead = await api.leads.create.mutate(input as Parameters<Api['leads']['create']['mutate']>[0]);
+          dispatch({ type: 'upsert', lead });
+          return lead;
+        }
+        const lead = newLead(input, nextLeadId(state.leads.map((l) => l.id)), toISODate(new Date()));
+        dispatch({ type: 'add', lead });
+        return lead;
+      },
+      importCsv: async (csv) => {
+        if (api) {
+          const result = await api.leads.importCsv.mutate({ csv });
+          await reload();
+          if (result.imported) dispatch({ type: 'viewer', viewer: 'all' });
+          return result;
+        }
+        const { leads, errors } = parseLeadsCsv(csv);
+        if (leads.length) dispatch({ type: 'replace', leads });
+        return { imported: leads.length, errors };
+      },
+      reset: async () => {
+        if (api) {
+          await api.leads.reset.mutate();
+          await reload();
+          dispatch({ type: 'viewer', viewer: 'all' });
+          return;
+        }
+        dispatch({ type: 'reset' });
+      },
+      reload,
     };
-  }, [state]);
+  }, [state, sync, notice, api, save, reload]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

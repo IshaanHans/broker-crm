@@ -27,7 +27,7 @@ export default function App() {
 
 function Shell() {
   const route = useRoute();
-  const { viewer, brokers, dispatch } = useStore();
+  const { viewer, brokers, setViewer, reset, sync, reload, notice, dismissNotice } = useStore();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const view =
@@ -79,7 +79,7 @@ function Shell() {
             <select
               className="w-full rounded-lg border border-white/15 bg-white/8 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-accent/50 [&>option]:text-ink"
               value={viewer}
-              onChange={(e) => dispatch({ type: 'viewer', viewer: e.target.value })}
+              onChange={(e) => setViewer(e.target.value)}
             >
               <option value="all">Management (all)</option>
               {brokers.map((b) => (
@@ -90,11 +90,17 @@ function Shell() {
           <button
             className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-white/60 hover:bg-white/6 hover:text-white"
             onClick={() => {
-              if (window.confirm('Reset all leads to the original data? Your changes and notes will be cleared.')) dispatch({ type: 'reset' });
+              const where = sync.mode === 'api' ? 'on the server, for everyone' : 'in this browser';
+              if (window.confirm(`Reset all leads to a fresh sample ${where}? Changes and notes will be cleared.`)) {
+                reset().catch((e) => window.alert(`Reset failed: ${e instanceof Error ? e.message : e}`));
+              }
             }}
           >
             <Icon name="reset" className="size-3.5" /> Reset demo data
           </button>
+          <p className="px-2 text-[11px] text-white/40" title={sync.mode === 'api' ? 'Leads are saved on the API server' : 'Leads are saved in this browser only'}>
+            {sync.mode === 'api' ? 'Connected to the API' : 'Saved in this browser'}
+          </p>
         </div>
       </aside>
       {menuOpen && <div className="fixed inset-0 z-20 bg-ink/30 lg:hidden" onClick={() => setMenuOpen(false)} />}
@@ -116,12 +122,35 @@ function Shell() {
                 Showing only <strong>{viewer}</strong>&rsquo;s leads
               </span>
             </span>
-            <button className="whitespace-nowrap font-medium hover:underline" onClick={() => dispatch({ type: 'viewer', viewer: 'all' })}>
+            <button className="whitespace-nowrap font-medium hover:underline" onClick={() => setViewer('all')}>
               Back to management view
             </button>
           </div>
         )}
-        <main className="flex-1 px-4 py-6 lg:px-8">{view}</main>
+        <main className="flex-1 px-4 py-6 lg:px-8">
+          {sync.mode === 'api' && sync.state === 'loading' ? (
+            <p className="py-24 text-center text-sm text-muted">Loading leads…</p>
+          ) : sync.mode === 'api' && sync.state === 'error' ? (
+            <div className="mx-auto max-w-md py-24 text-center">
+              <p className="font-semibold">Couldn&rsquo;t load the leads</p>
+              <p className="mt-1 text-sm text-muted">The API didn&rsquo;t respond: {sync.error}</p>
+              <button className="btn btn-primary mt-4" onClick={() => void reload()}>
+                Try again
+              </button>
+            </div>
+          ) : (
+            view
+          )}
+        </main>
+        {notice && (
+          <div role="alert" className="animate-fade-in fixed bottom-4 right-4 z-50 flex max-w-sm items-start gap-3 rounded-lg border border-alert/30 bg-panel p-3 text-sm shadow-lg">
+            <Icon name="alert" className="mt-0.5 size-4 shrink-0 text-alert" />
+            <p className="flex-1">{notice}</p>
+            <button onClick={dismissNotice} className="rounded p-0.5 text-muted hover:text-ink" aria-label="Dismiss">
+              <Icon name="x" className="size-4" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

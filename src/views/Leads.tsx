@@ -8,7 +8,6 @@ import { useLeadActions } from '../components/LeadActions';
 import { BrokerAvatar, Empty, Icon, Modal, StageBadge } from '../components/ui';
 import { PageHeader } from './Dashboard';
 import { leadsToCsv, parseLeadsCsv, type CsvImportResult } from '../../shared/csv';
-import { newLead } from '../../shared/leadOps';
 
 type SortKey = 'clientName' | 'industry' | 'state' | 'broker' | 'status' | 'premium' | 'createdDate' | 'days';
 
@@ -223,12 +222,17 @@ function exportCsv(rows: Lead[]) {
 
 /** Reads a CSV, shows what will be loaded and which rows were skipped, then replaces the data on confirm. */
 function ImportDialog({ onClose }: { onClose: () => void }) {
-  const { dispatch, leads } = useStore();
-  const [file, setFile] = useState<{ name: string; result: CsvImportResult } | null>(null);
+  const { importCsv, leads, sync } = useStore();
+  // The preview is parsed here with the same code the server uses, so it matches what gets imported.
+  const [file, setFile] = useState<{ name: string; text: string; result: CsvImportResult } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
   const read = async (f: File | undefined) => {
     if (!f) return;
-    setFile({ name: f.name, result: parseLeadsCsv(await f.text()) });
+    const text = await f.text();
+    setFailed(null);
+    setFile({ name: f.name, text, result: parseLeadsCsv(text) });
   };
 
   const result = file?.result;
@@ -238,7 +242,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
     <Modal title="Import leads from CSV" onClose={onClose} width="max-w-lg">
       <div className="space-y-4 text-sm">
         <p className="text-muted">
-          Replaces all {leads.length} current leads with the leads in the file. Use the same columns as Export CSV.
+          Replaces all {leads.length} current leads{sync.mode === 'api' ? ' on the server, for everyone' : ''} with the leads in the file. Use the same columns as Export CSV.
           Reset demo data brings the sample back.
         </p>
         <input
@@ -269,18 +273,25 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
             )}
           </div>
         )}
+        {failed && <p className="rounded-lg bg-alert-50 p-3 text-alert">Import failed: {failed}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!result?.leads.length}
-            onClick={() => {
-              dispatch({ type: 'replace', leads: result!.leads });
-              onClose();
+            disabled={!result?.leads.length || busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await importCsv(file!.text);
+                onClose();
+              } catch (e) {
+                setFailed(e instanceof Error ? e.message : String(e));
+                setBusy(false);
+              }
             }}
           >
-            Replace {result?.leads.length || ''} leads
+            {busy ? 'Importing…' : `Replace ${result?.leads.length || ''} leads`}
           </button>
         </div>
       </div>
@@ -291,7 +302,9 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
 const STATES = ['ACT', 'NSW', 'NT', 'QLD', 'SA', 'TAS', 'VIC', 'WA'];
 
 function NewLeadDialog({ onClose }: { onClose: () => void }) {
-  const { brokers, viewer, dispatch, nextId, leads } = useStore();
+  const { brokers, viewer, createLead, leads } = useStore();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const { openLead } = useLeadActions();
   const industries = [...new Set(leads.map((l) => l.industry))].sort();
   const [form, setForm] = useState({
@@ -315,17 +328,18 @@ function NewLeadDialog({ onClose }: { onClose: () => void }) {
     <Modal title="New lead" onClose={onClose} width="max-w-2xl">
       <form
         className="grid grid-cols-2 gap-x-4 gap-y-3"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          if (!valid) return;
-          const lead = newLead(
-            { ...form, annualRevenue: Number(form.annualRevenue) || 0, employees: Number(form.employees) || 0 },
-            nextId(),
-            toISODate(new Date()),
-          );
-          dispatch({ type: 'add', lead });
-          onClose();
-          openLead(lead.id);
+          if (!valid || busy) return;
+          setBusy(true);
+          try {
+            const lead = await createLead({ ...form, annualRevenue: Number(form.annualRevenue) || 0, employees: Number(form.employees) || 0 });
+            onClose();
+            openLead(lead.id);
+          } catch (err) {
+            setFailed(err instanceof Error ? err.message : String(err));
+            setBusy(false);
+          }
         }}
       >
         <Input label="Client name" value={form.clientName} onChange={set('clientName')} required autoFocus />
@@ -341,9 +355,10 @@ function NewLeadDialog({ onClose }: { onClose: () => void }) {
         <Input label="Annual revenue (AUD)" inputMode="numeric" value={form.annualRevenue} onChange={set('annualRevenue')} />
         <Input label="Employees" inputMode="numeric" value={form.employees} onChange={set('employees')} />
         <p className="col-span-2 text-xs text-muted">New leads start as Cold. Insurance type and premium are captured when you send a quote ({INSURANCE_TYPES.length} cover types available).</p>
+        {failed && <p className="col-span-2 rounded-lg bg-alert-50 p-3 text-sm text-alert">Couldn't create the lead: {failed}</p>}
         <div className="col-span-2 flex justify-end gap-2 pt-1">
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn btn-primary" disabled={!valid}>Create lead</button>
+          <button type="submit" className="btn btn-primary" disabled={!valid || busy}>{busy ? 'Creating…' : 'Create lead'}</button>
         </div>
       </form>
     </Modal>
