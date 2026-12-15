@@ -243,8 +243,18 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
   - The first cold start took ~32 s (image pull). Warm requests take ~0.1 s.
 - If the owner's IP changes, update the rule:
   `az containerapp ingress access-restriction set -n broker-crm-api -g broker-crm --rule-name owner-ip --ip-address <ip>/32 --action Allow`.
-- Next: the frontend in API mode on Static Web Apps (then `ALLOWED_ORIGINS`), the API key as a
-  secret, and Postgres only if the portal estimate shows $0. Ask before each.
+- **Frontend, 2026-12-16:** Static Web App `broker-crm-web`, Free tier, in eastasia (SWA isn't in
+  australiaeast; the files are served from a global CDN anyway).
+  - It holds the API-mode build: `VITE_API_URL=<api url> npx vite build --mode api --outDir <dir>`.
+    An environment variable overrides `.env.api`.
+  - **Deployed by hand** with `npx @azure/static-web-apps-cli@2 deploy <dir> --env production`.
+    `SWA_CLI_DEPLOYMENT_TOKEN` comes from `az staticwebapp secrets list` and is never printed or saved.
+  - The API's `ALLOWED_ORIGINS` is set to the SWA URL (CORS checked: other origins get no header).
+  - Checked in headless Chrome: 120 leads from the API, "Connected to the API".
+  - The site itself is public (IP limits need the paid tier), but its API calls work only from the
+    owner's IP.
+- Next options: the API key as a Container Apps secret (AI online); deploying the frontend from
+  CI; Postgres only if the portal estimate shows $0. Ask before each.
 - Always check that the selected subscription is Azure for Students before creating anything; the
   user's login can also see another subscription that must not be used.
 
