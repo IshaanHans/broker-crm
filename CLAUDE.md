@@ -279,13 +279,18 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
     `broker-crm` resource group.
     - A managed identity, not an app registration, because university directories usually block
       students from creating those.
-    - Federated credential `github-main`: subject `repo:IshaanHans/broker-crm:ref:refs/heads/main`
-      only.
+    - Federated credential `github-main`, subject
+      `repo:IshaanHans@121124218/broker-crm@1493531179:ref:refs/heads/main` only.
+      GitHub's OIDC subject now includes the owner's and repo's numeric IDs. The name-only form
+      failed with AADSTS700213. Copy the subject from the azure/login error if it changes.
     - Role: Contributor on the Static Web App only.
   - The upload token is fetched at run time and masked. GitHub has no Azure credential: the secrets
     AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID are only there to hide the IDs in
     public logs. The variable API_URL is the API address.
   - The manual `swa deploy` route above still works as a fallback.
+  - First run, 2026-12-16: deployed, and the public log hides the token and Azure IDs.
+  - A cold start can take up to ~2.5 min (image pull plus 0.25 CPU). Meanwhile the API returns
+    503 and the app shows "Couldn't load the leads" with Try again.
 - Next options: Postgres only if the portal estimate shows $0. Ask first.
 - Always check that the selected subscription is Azure for Students before creating anything; the
   user's login can also see another subscription that must not be used.
