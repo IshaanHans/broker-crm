@@ -253,8 +253,25 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
   - Checked in headless Chrome: 120 leads from the API, "Connected to the API".
   - The site itself is public (IP limits need the paid tier), but its API calls work only from the
     owner's IP.
-- Next options: the API key as a Container Apps secret (AI online); deploying the frontend from
-  CI; Postgres only if the portal estimate shows $0. Ask before each.
+- **AI online, 2026-12-16:** the key is the Container Apps secret `anthropic-api-key`. The app's
+  `ANTHROPIC_API_KEY` refers to it with `secretref:anthropic-api-key`, so no key appears in its
+  settings. Tested with one real summary (LD-0001): ready, and it passed the checks.
+  - **Setting the key:** the user runs this themselves, from the project folder. It copies the key
+    from `.env`, so nothing is pasted and nothing is shown:
+    `E=$(grep '^ANTHROPIC_API_KEY=' .env | cut -d= -f2- | tr -d '"'"'"' \r'); [[ $E == sk-ant-* ]] && az containerapp secret set -n broker-crm-api -g broker-crm --secrets anthropic-api-key="$E" -o none && echo saved; unset E`
+    - Don't use zsh `read -s` with a paste. Bracketed-paste markers end up in the key, giving a
+      401. A multi-line paste also feeds the next line to `read`, and the key then ran as a command,
+      ending up in `~/.zsh_history`.
+    - If a 401 appears, have the user compare the stored key and `.env` with a free
+      `GET /v1/models` call, printing only lengths and status codes.
+  - **Picking up a changed secret:** this environment can't restart revisions (`az containerapp
+    revision restart` errors), and a running container keeps the old value. Bump a dummy variable
+    to start a new container: `az containerapp update -n broker-crm-api -g broker-crm
+    --set-env-vars SECRET_VERSION=<n+1>` (it was 3 on 2026-12-16).
+  - `az containerapp logs show -n broker-crm-api -g broker-crm --type console --tail 30` streams
+    console logs even with log storage off. AI failures appear there (e.g. `API error 401`).
+- Next options: deploying the frontend from CI; Postgres only if the portal estimate shows $0.
+  Ask before each.
 - Always check that the selected subscription is Azure for Students before creating anything; the
   user's login can also see another subscription that must not be used.
 
