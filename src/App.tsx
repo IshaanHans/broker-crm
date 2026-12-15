@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StoreProvider, useStore } from './store';
 import { LeadActionsProvider } from './components/LeadActions';
-import { BrokerAvatar, Icon } from './components/ui';
+import { BrokerAvatar, Icon, PrivacyLink } from './components/ui';
 import { useRoute } from './lib/router';
 import { useTheme, type ThemeChoice } from './lib/theme';
 import { Dashboard } from './views/Dashboard';
@@ -129,6 +129,10 @@ function Shell() {
           </button>
           <p className="px-2 text-[11px] text-white/40" title={sync.mode === 'api' ? 'Leads are saved on the API server' : 'Leads are saved in this browser only'}>
             {sync.mode === 'api' ? 'Connected to the API' : 'Saved in this browser'}
+          </p>
+          <p className="px-2 text-[11px] text-white/40">
+            Demo with fictional data. Don&rsquo;t enter real personal information.{' '}
+            <PrivacyLink className="underline hover:text-white">Privacy</PrivacyLink>
           </p>
         </div>
       </aside>

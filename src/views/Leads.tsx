@@ -256,6 +256,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
           with the same columns as Export CSV. For a workbook, the first sheet is read. Dates can be DD/MM/YYYY or YYYY-MM-DD.
           Reset demo data brings the sample back.
         </p>
+        <p className="text-xs text-muted">Use fictional data only. Don&rsquo;t import real clients&rsquo; details.</p>
         <input
           type="file"
           accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -367,7 +368,7 @@ function NewLeadDialog({ onClose }: { onClose: () => void }) {
         <Select label="Broker" value={form.broker} onChange={set('broker')} options={brokers} />
         <Input label="Annual revenue (AUD)" inputMode="numeric" value={form.annualRevenue} onChange={set('annualRevenue')} />
         <Input label="Employees" inputMode="numeric" value={form.employees} onChange={set('employees')} />
-        <p className="col-span-2 text-xs text-muted">New leads start as Cold. Insurance type and premium are captured when you send a quote ({INSURANCE_TYPES.length} cover types available).</p>
+        <p className="col-span-2 text-xs text-muted">Use fictional details only. Don&rsquo;t enter a real client. New leads start as Cold. Insurance type and premium are captured when you send a quote ({INSURANCE_TYPES.length} cover types available).</p>
         {failed && <p className="col-span-2 rounded-lg bg-alert-50 p-3 text-sm text-alert">Couldn't create the lead: {failed}</p>}
         <div className="col-span-2 flex justify-end gap-2 pt-1">
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AiEmailResult } from '../../server/ai/service';
 import { useStore } from '../store';
 import type { Lead } from '../types';
-import { Modal } from './ui';
+import { AiDataNote, Modal } from './ui';
 
 const MODEL_NAME: Record<string, string> = { 'claude-haiku-5-5': 'Claude Haiku 5.5' };
 
@@ -65,6 +65,7 @@ export function EmailDraftModal({ lead, onClose }: { lead: Lead; onClose: () => 
       <p className="text-sm text-muted">
         To {lead.contactName} &lt;{lead.contactEmail}&gt;
       </p>
+      <AiDataNote className="mt-1" sent="the lead’s business details, without names or contact details. The server adds those to the draft." />
 
       {state.phase === 'writing' && <p className="mt-4 rounded-lg bg-canvas px-4 py-10 text-center text-sm text-muted">Writing the draft…</p>}
 

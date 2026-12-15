@@ -128,3 +128,24 @@ export function Icon({ name, className = 'size-4' }: { name: keyof typeof ICONS 
     </svg>
   );
 }
+
+/** PRIVACY.md on GitHub: what's stored where, what goes to Claude, and the Australian Privacy Principles. */
+export const PRIVACY_URL = 'https://github.com/IshaanHans/broker-crm/blob/main/PRIVACY.md';
+
+export function PrivacyLink({ className = 'font-medium text-brand hover:underline', children = 'How data is handled' }: { className?: string; children?: ReactNode }) {
+  return (
+    <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={className}>
+      {children}
+    </a>
+  );
+}
+
+/** Tells the user what an AI feature sends to Claude, and what Anthropic does with it. */
+export function AiDataNote({ sent, className = '' }: { sent: ReactNode; className?: string }) {
+  return (
+    <p className={`text-xs text-muted ${className}`}>
+      Sent to Claude (Anthropic), processed outside Australia: {sent} Anthropic keeps it for up to 30 days and doesn&rsquo;t train on it.{' '}
+      <PrivacyLink />
+    </p>
+  );
+}

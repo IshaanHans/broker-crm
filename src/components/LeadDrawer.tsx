@@ -7,7 +7,7 @@ import { STALE_AFTER_DAYS, daysInStage, furthestStage, isStale } from '../lib/me
 import { REVENUE_BANDS, summariseLead, type ClientSummary, type CoverSuggestion, type SummaryFlag } from '../lib/summary';
 import { EmailDraftModal } from './EmailDraft';
 import { useLeadActions } from './LeadActions';
-import { BrokerAvatar, Icon, STAGE_STYLE, StageBadge } from './ui';
+import { AiDataNote, BrokerAvatar, Icon, STAGE_STYLE, StageBadge } from './ui';
 
 function nextStep(lead: Lead, days: number): string {
   switch (lead.status) {
@@ -195,6 +195,10 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
               <input className="field" placeholder="Add a note, e.g. Called, asked for revenue breakdown" value={note} onChange={(e) => setNote(e.target.value)} />
               <button className="btn btn-primary" disabled={!note.trim()}>Add</button>
             </form>
+            <p className="text-xs text-muted">
+              Use fictional details only, and never record health or other sensitive information. With AI on, notes are sent to Claude with names and
+              contact details removed.
+            </p>
             <ul className="mt-3 space-y-3">
               {(lead.activity ?? []).map((a) => (
                 <li key={a.id} className="flex gap-3">
@@ -353,6 +357,7 @@ function ClientSummaryCard({ lead, summary }: { lead: Lead; summary: ClientSumma
             )}
           </>
         )}
+        {ai.enabled && <AiDataNote sent="the lead’s business details and notes, with names and contact details removed." />}
       </div>
     </section>
   );

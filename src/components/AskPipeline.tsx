@@ -4,7 +4,7 @@ import type { AiAnswerResult } from '../../server/ai/service';
 import { useStore } from '../store';
 import { money, pct } from '../lib/format';
 import { useLeadActions } from './LeadActions';
-import { Icon, Panel, StageBadge } from './ui';
+import { AiDataNote, Icon, Panel, StageBadge } from './ui';
 
 const EXAMPLES = [
   'Which broker has the best quote win rate?',
@@ -104,10 +104,10 @@ export function AskPipeline() {
 
       {state.phase === 'done' && <AnswerView result={state.result} />}
 
-      <p className="mt-3 text-xs text-muted">
-        Only your question is sent to Claude, which turns it into a query. The figures are worked out on the server from the current data, the same
-        way as the dashboard.
-      </p>
+      <AiDataNote
+        className="mt-3"
+        sent="only your question, which Claude turns into a query. The figures are worked out on the server from the current data, the same way as the dashboard."
+      />
     </Panel>
   );
 }

@@ -1,6 +1,8 @@
 # Broker CRM: notes for Claude
 
 Read this first in a new session. README.md is the public write-up; this file is for continuing the work.
+PRIVACY.md is the public privacy review (data flows, Anthropic retention, APPs); keep it current when
+what's sent to Claude, or where data is stored, changes.
 
 ## Goal
 
@@ -295,8 +297,17 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
 - Always check that the selected subscription is Azure for Students before creating anything; the
   user's login can also see another subscription that must not be used.
 
-**Still to check:** the Claude API's data retention and processing location against the Australian
-Privacy Act before anything is public, since lead data is sent overseas. Migrations run on startup,
+**Privacy check: done 2026-12-16 (PRIVACY.md).**
+- Anthropic, checked on its own pages: API data deleted within 30 days; no training on customer
+  content. `inference_geo` is "global" (default) or "us" (1.1×), with no Australian option on the
+  first-party API; storage is in the US.
+- The OAIC website blocks automated fetches, so the APP points in PRIVACY.md are from knowledge
+  and flagged as such.
+- The user chose: PRIVACY.md and in-app notices only (all data is fictional).
+  - Notices: sidebar, notes, Import and New lead say "fictional data only".
+  - `AiDataNote` in `src/components/ui.tsx` states what each AI feature sends.
+- `inference_geo: "us"` and stronger note scrubbing are listed in PRIVACY.md under "Before real use",
+  not done. Migrations run on startup,
 which is fine for one replica; set max replicas to 1, or run migrations as a deploy step.
 
 ## Phase 4: Microsoft sign-in
