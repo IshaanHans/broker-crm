@@ -111,6 +111,7 @@ certificate checked; `false` for a local Postgres without TLS; an `sslmode` in t
 `AI_DAILY_LIMIT`, `BROKERAGE_NAME` (default "Example Insurance Brokers"). Deleting `server/.data`
 resets the local database to the sample leads. CI (`.github/workflows/deploy.yml`, Node 22) runs
 `npm ci`, tests and build, then deploys `dist/` to GitHub Pages on every push to `main`.
+`.github/workflows/web-deploy.yml` deploys the API-mode app to Azure Static Web Apps (see Phase 3).
 `.github/workflows/api-image.yml` runs when server-side files change, and on manual runs:
 - tsc and the tests;
 - builds the Dockerfile, starts the image and checks `/health`;
@@ -270,8 +271,22 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
     --set-env-vars SECRET_VERSION=<n+1>` (it was 3 on 2026-12-16).
   - `az containerapp logs show -n broker-crm-api -g broker-crm --type console --tail 30` streams
     console logs even with log storage off. AI failures appear there (e.g. `API error 401`).
-- Next options: deploying the frontend from CI; Postgres only if the portal estimate shows $0.
-  Ask before each.
+- **Automatic frontend deploys (2026-12-16):** `.github/workflows/web-deploy.yml` runs on pushes to
+  `main` that touch the app (src, shared, public, index.html, Vite/TS config, package files).
+  - Steps: tsc and the tests, the API-mode build, a check of the bundle, then the Static Web App
+    upload.
+  - It signs in with OIDC as the user-assigned managed identity `broker-crm-deploy`, in the
+    `broker-crm` resource group.
+    - A managed identity, not an app registration, because university directories usually block
+      students from creating those.
+    - Federated credential `github-main`: subject `repo:IshaanHans/broker-crm:ref:refs/heads/main`
+      only.
+    - Role: Contributor on the Static Web App only.
+  - The upload token is fetched at run time and masked. GitHub has no Azure credential: the secrets
+    AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID are only there to hide the IDs in
+    public logs. The variable API_URL is the API address.
+  - The manual `swa deploy` route above still works as a fallback.
+- Next options: Postgres only if the portal estimate shows $0. Ask first.
 - Always check that the selected subscription is Azure for Students before creating anything; the
   user's login can also see another subscription that must not be used.
 

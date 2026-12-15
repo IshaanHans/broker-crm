@@ -1,6 +1,7 @@
 node_modules
 dist
 dist-server
+dist-api
 .DS_Store
 *.log
 *.tsbuildinfo
