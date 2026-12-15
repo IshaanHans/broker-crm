@@ -79,7 +79,9 @@ src/      React 18 + Vite 6 + Tailwind v4 app (hash router)
                tRPC client), theme.ts (light/dark/auto), format.ts, router.ts
   components/  LeadDrawer, LeadActions (stage/lost dialogs), EmailDraft, AskPipeline, ui.tsx
   views/       Dashboard, Pipeline, Leads (incl. import dialog), Brokers
-scripts/  sample-file.ts (rebuilds data/leads.csv), make-xlsx-fixtures.py (Excel test files, openpyxl)
+scripts/  sample-file.ts (rebuilds data/leads.csv), make-xlsx-fixtures.py (Excel test files, openpyxl),
+          build-server.mjs (esbuild bundle of the API -> dist-server/, plus the migrations)
+Dockerfile  the API image (node:22-alpine, production packages only, port 8080, runs as `node`)
 data/     leads.csv and leads.xlsx: the app's 120 sample leads with dates fixed at 14 Dec 2026
 ```
 
@@ -95,14 +97,17 @@ npm run dev          # browser-only app, http://localhost:5173 (like the live de
 npm run dev:all      # API (3001) + app in API mode (5173) together; Ctrl+C stops both
 npm run dev:server   # API only (tsx watch); data in server/.data (PGlite, git-ignored)
 npm run dev:api      # app in API mode only (--strictPort: CORS allows only port 5173)
-npm test             # Vitest, 118 tests; server tests use in-memory PGlite and a fake AI model
+npm test             # Vitest, 120 tests; server tests use in-memory PGlite and a fake AI model
 npx tsc -b           # type-check everything
 npm run build        # tsc -b && vite build -> dist/ (browser-only build, deployed to Pages)
 npm run db:generate  # after editing server/db/schema.ts; rename the migration to something readable
 npm run sample:file  # rebuild data/leads.csv
+npm run build:server # API -> dist-server/index.js (plain JS; esbuild, npm packages external)
+npm run start:server # node dist-server/index.js: needs only `npm ci --omit=dev`
 ```
 
-API settings (all optional locally): `PORT`, `DATABASE_URL`, `ALLOWED_ORIGINS`, `ANTHROPIC_API_KEY`,
+API settings (all optional locally): `PORT`, `DATABASE_URL`, `DATABASE_SSL` (default on with the
+certificate checked; `false` for a local Postgres without TLS; an `sslmode` in the URL wins), `ALLOWED_ORIGINS`, `ANTHROPIC_API_KEY`,
 `AI_DAILY_LIMIT`, `BROKERAGE_NAME` (default "Example Insurance Brokers"). Deleting `server/.data`
 resets the local database to the sample leads. CI (`.github/workflows/deploy.yml`, Node 22) runs
 `npm ci`, tests and build, then deploys `dist/` to GitHub Pages on every push to `main`.
@@ -167,39 +172,54 @@ resets the local database to the sample leads. CI (`.github/workflows/deploy.yml
   end-to-end tests.
 - Ideas from the README's "What I'd build next": renewal tracking for signed policies.
 
-## Phase 3: deploy to Azure (next; nothing created yet)
+## Phase 3: deploy to Azure (in progress: code ready, nothing created in Azure yet)
 
-Use the user's **Azure for Students** account (university). **Check current prices and the account's
-free allowances, write the plan with an expected monthly cost, and get approval before creating any
-resource.** Set a budget alert first.
+**Decision (2026-12-16): the user wants to spend $0**, not even Azure credit. Their university gives
+them Azure for Students (US$100 credit, 12 months, no card; the subscription is disabled rather than
+billed when credit runs out). The user hasn't installed the Azure CLI yet, so the subscription type,
+remaining credit and allowed regions are unconfirmed. **Ask before creating any resource**, and
+check prices again then.
 
-- **API hosting:**
-  - Azure App Service (Linux, Node LTS) or Azure Container Apps (can scale to zero). Compare cost.
-  - The server already reads `PORT` and `DATABASE_URL`, and runs migrations on startup (fine for a
-    single instance; with several, run migrations as a deploy step instead).
-  - **Needs a production start command first:** `npm run start:server` runs through `tsx`, a
-    devDependency that a production install leaves out. Build the server to JavaScript (e.g. esbuild
-    or `tsc`) and start it with plain `node`, or make `tsx` a dependency.
-  - Node: local is 26, CI uses 22; use an LTS version Azure supports (22 or 24).
-  - Health check: GET `/health` (a tRPC query returning `{ ok: true }`).
-- **Database:** Azure Database for PostgreSQL Flexible Server (Burstable tier). Point `DATABASE_URL`
-  at it; the node-postgres path in `server/db/client.ts` already exists. **SSL:** Azure requires TLS,
-  and `client.ts` sets no SSL option, so add one (or `sslmode=require` in the URL) and test it.
-- **Secrets:**
-  - Store `ANTHROPIC_API_KEY` in Azure Key Vault.
-  - Give the API a system-assigned managed identity with the "Key Vault Secrets User" role.
-  - Expose the key to the app as a Key Vault reference in its settings, so no key exists in code, CI
-    or config.
-  - Ideally the DB password goes there too, or use Entra auth for Postgres.
-- **Frontend:** keep GitHub Pages as the browser-only demo, and add an API-mode build hosted on Azure
-  Static Web Apps (free tier) or served alongside the API. Set `ALLOWED_ORIGINS` to its URL.
-- **CI/CD:**
-  - GitHub Actions deploys with OIDC (a federated credential on an Entra app registration), so there
-    are no long-lived Azure secrets in GitHub.
-  - Keep tests and the build as required steps.
-- **Before it's public:** at least a temporary access check if Phase 4 isn't done yet. Also check the
-  Claude API's data retention and processing location against the Australian Privacy Act, since lead
-  data is sent overseas.
+Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
+- Container Apps (Consumption): free grant of 180,000 vCPU-s, 360,000 GiB-s and 2M requests per
+  month, then $0.000034 per active vCPU-second. There's no environment fee on Consumption, but
+  private endpoints add a management fee. Scaling to zero keeps a demo at $0.
+- App Service Linux B1: $0.019/hr (~$13.90/month). F1 is free but limited to 60 CPU-min/day.
+- Postgres Flexible Server B1MS: $0.026/hr plus $0.138/GB (32 GB minimum), ~$23.40/month. The free
+  account's 750 h a month for 12 months may not apply to student subscriptions.
+- Key Vault: $0.03 per 10,000 operations. Static Web Apps: free tier.
+- Azure Container Registry Basic: ~$5/month, so the image goes to GitHub's registry (GHCR) instead.
+
+**The $0 plan (approved):**
+1. **Budget alert first:** US$1 a month on the subscription, emailing the user.
+2. **API on Container Apps**, Consumption plan, scaling to zero, image from GHCR.
+   - **Access check until Phase 4:** use Container Apps' own ingress IP restrictions (allow only the
+     user's IP). Platform config, not app code; X-Forwarded-For parsing in the app would be
+     spoofable.
+   - Health probe: GET `/health` (a tRPC query returning `{ ok: true }`).
+   - Logs: off, or Log Analytics with a daily cap, within the 5 GB a month that's free.
+3. **Database:** try Postgres B1MS (32 GB) only if the portal's "Review + create" estimate shows $0.
+   Otherwise there's no `DATABASE_URL`, and PGlite runs inside the container. That costs $0, but the
+   data and the AI daily count reset to the sample leads on every restart. That's acceptable for the
+   demo, and the IP restriction limits AI use to the user.
+4. **API key:** as a Container Apps secret (free), or Key Vault via a managed identity (cents).
+   Never in code, CI or the image.
+5. **Frontend:** keep GitHub Pages as the browser-only demo. Add an API-mode build on Static Web Apps
+   (free), with `ALLOWED_ORIGINS` set to its URL.
+6. **CI/CD:** GitHub Actions with OIDC (federated credential), so there are no long-lived Azure
+   secrets. Tests and the build stay required.
+
+**Code done for Phase 3 (2026-12-16, not yet committed):**
+- `npm run build:server` / `start:server`, so production runs on plain `node`.
+- Verified TLS for Postgres (`DATABASE_SSL`), checked against a fake server: the client sends an
+  SSLRequest by default and plain startup with `DATABASE_SSL=false`.
+- `Dockerfile` + `.dockerignore`. Not built locally (no Docker here); the same steps were tested by
+  running the bundle with production-only packages on port 3002.
+- PGlite already serves as the in-container database when there's no `DATABASE_URL`.
+
+**Still to check:** the Claude API's data retention and processing location against the Australian
+Privacy Act before anything is public, since lead data is sent overseas. Migrations run on startup,
+which is fine for one replica; set max replicas to 1, or run migrations as a deploy step.
 
 ## Phase 4: Microsoft sign-in
 

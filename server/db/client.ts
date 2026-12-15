@@ -2,6 +2,7 @@
  * Opens the database and brings its tables up to date.
  *
  * - DATABASE_URL set: a real Postgres server (Azure Database for PostgreSQL in production).
+ *   The connection uses TLS with certificate checks unless `ssl` is false (see postgresPoolConfig).
  * - Otherwise: PGlite, Postgres compiled to WebAssembly, running inside this Node process.
  *   It keeps its files in `dataDir`, or in memory when there is none (tests). No install needed.
  *
@@ -26,9 +27,18 @@ export interface Database {
 
 const migrationsFolder = fileURLToPath(new URL('./migrations', import.meta.url));
 
-export async function openDatabase(options: { url?: string; dataDir?: string } = {}): Promise<Database> {
+/**
+ * Settings for the node-postgres pool. TLS is on, with the server's certificate checked against
+ * Node's trusted CAs (Azure's are among them). `ssl: false` is for a local Postgres without TLS.
+ * An `sslmode` in the URL itself takes precedence over this (node-postgres reads it last).
+ */
+export function postgresPoolConfig(url: string, ssl = true): pg.PoolConfig {
+  return { connectionString: url, ssl: ssl ? { rejectUnauthorized: true } : false };
+}
+
+export async function openDatabase(options: { url?: string; ssl?: boolean; dataDir?: string } = {}): Promise<Database> {
   if (options.url) {
-    const pool = new pg.Pool({ connectionString: options.url });
+    const pool = new pg.Pool(postgresPoolConfig(options.url, options.ssl));
     const db = drizzlePg(pool, { schema });
     await migratePg(db, { migrationsFolder });
     return { db, close: () => pool.end() };

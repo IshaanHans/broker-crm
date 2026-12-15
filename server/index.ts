@@ -3,7 +3,9 @@
  *
  * Settings (environment variables, all optional locally):
  * - PORT: default 3001.
- * - DATABASE_URL: a Postgres connection string. Without it, data is kept with PGlite in server/.data.
+ * - DATABASE_URL: a Postgres connection string. Without it, data is kept with PGlite in a .data folder
+ *   next to this file (server/.data, or dist-server/.data for the production build).
+ * - DATABASE_SSL: "false" turns off TLS for DATABASE_URL (a local Postgres without TLS). Default: on, certificate checked.
  * - ALLOWED_ORIGINS: comma-separated sites allowed to call the API from a browser. Default: the Vite dev server.
  * - ANTHROPIC_API_KEY: turns on the AI summary and email draft (Claude Haiku 5.5). Locally it is read from .env, which git ignores.
  * - AI_DAILY_LIMIT: the most AI requests per day, across everyone. Default 50.
@@ -46,7 +48,11 @@ await new Promise<void>((resolve) => {
     .listen(port);
 });
 
-const { db, close } = await openDatabase({ url: process.env.DATABASE_URL, dataDir });
+const { db, close } = await openDatabase({
+  url: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_SSL?.trim().toLowerCase() !== 'false',
+  dataDir,
+});
 
 // A new, empty database starts with the generated sample, like the browser demo.
 if ((await countLeads(db)) === 0) {
@@ -67,7 +73,7 @@ const server = createApiServer({ db, allowedOrigins, ai });
 
 server.once('error', portTaken);
 server.listen(port, () => {
-  console.log(`API listening on http://localhost:${port} (${process.env.DATABASE_URL ? 'Postgres' : 'PGlite in server/.data'})`);
+  console.log(`API listening on http://localhost:${port} (${process.env.DATABASE_URL ? 'Postgres' : `PGlite in ${dataDir}`})`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
