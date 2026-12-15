@@ -2,9 +2,11 @@
  * Lead CSV import and export, shared by the browser and the server.
  *
  * The columns match the example file, data/leads.csv, so a file exported here imports back in unchanged,
- * and any CSV with these headers (in any order) can be imported.
+ * and any CSV with these headers (in any order) can be imported. Excel workbooks with the same
+ * columns are converted to CSV first (readLeadsFile).
  */
-import { isISODate } from './dates';
+import { readDate } from './dates';
+import { detectFileKind, readXlsx } from './xlsx';
 import { OPEN_STAGES, STAGES, type Lead, type OpenStage, type Stage } from './types';
 
 /** Column header and the lead field it maps to, in export order. */
@@ -41,6 +43,30 @@ const escape = (v: string | number | null) => {
   const s = String(v);
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
+
+/** Rows of cells as CSV text. */
+export const rowsToCsv = (rows: string[][]) => rows.map((r) => r.map(escape).join(',')).join('\n') + '\n';
+
+/**
+ * Turns an uploaded file into CSV text, whatever its name says: CSV passes through, and an Excel
+ * workbook (.xlsx) is converted from its first sheet. Anything else gets a plain-English error.
+ * `sheet` is the sheet name when the file was a workbook.
+ */
+export async function readLeadsFile(bytes: Uint8Array): Promise<{ csv: string; sheet: string | null }> {
+  switch (detectFileKind(bytes)) {
+    case 'zip': {
+      const sheet = await readXlsx(bytes);
+      return { csv: rowsToCsv(sheet.rows), sheet: sheet.name };
+    }
+    case 'xls':
+      throw new Error(
+        'This is an older Excel file (.xls) or a password-protected workbook. In Excel, remove any password, then choose File › Save As › Excel Workbook (.xlsx) or CSV, and import that.',
+      );
+    default:
+      // TextDecoder drops a UTF-8 byte-order mark, which Excel adds to "CSV UTF-8" files.
+      return { csv: new TextDecoder().decode(bytes), sheet: null };
+  }
+}
 
 export function leadsToCsv(leads: Lead[]): string {
   const header = CSV_COLUMNS.map(([h]) => h).join(',');
@@ -114,8 +140,9 @@ export function parseLeadsCsv(text: string): CsvImportResult {
     const date = (h: string) => {
       const v = get(h);
       if (v === '') return null;
-      if (!isISODate(v)) problems.push(`${h} '${v}' is not a YYYY-MM-DD date`);
-      return v;
+      const iso = readDate(v);
+      if (!iso) problems.push(`${h} '${v}' is not a date: use DD/MM/YYYY or YYYY-MM-DD`);
+      return iso ?? v;
     };
 
     const id = get('Lead ID');

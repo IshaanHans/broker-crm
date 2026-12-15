@@ -26,3 +26,20 @@ export function addDays(d: Date, days: number): string {
 export function isISODate(s: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) && toISODate(parseDate(s)) === s;
 }
+
+/**
+ * Reads a date typed in a spreadsheet as YYYY-MM-DD, or day first as in Australia: 15/01/2026,
+ * 5/1/2026, 15-01-2026 or 15.01.2026. A time after it (as in "15/01/2026 0:00") is ignored.
+ * Returns null for anything else, including dates that don't exist (31/02/2026) and two-digit
+ * years, which would mean guessing the century.
+ */
+export function readDate(text: string): string | null {
+  const s = text.trim().replace(/[ T]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?\s*([ap]m)?(Z|[+-]\d{2}:?\d{2})?$/i, '');
+  const pad = (n: string) => n.padStart(2, '0');
+  let iso: string | null = null;
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) iso = `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  m = s.match(/^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})$/);
+  if (m) iso = `${m[4]}-${pad(m[3])}-${pad(m[1])}`;
+  return iso && isISODate(iso) ? iso : null;
+}

@@ -7,7 +7,7 @@ import { navigate, type Route } from '../lib/router';
 import { useLeadActions } from '../components/LeadActions';
 import { BrokerAvatar, Empty, Icon, Modal, StageBadge } from '../components/ui';
 import { PageHeader } from './Dashboard';
-import { leadsToCsv, parseLeadsCsv, type CsvImportResult } from '../../shared/csv';
+import { leadsToCsv, parseLeadsCsv, readLeadsFile, type CsvImportResult } from '../../shared/csv';
 
 type SortKey = 'clientName' | 'industry' | 'state' | 'broker' | 'status' | 'premium' | 'createdDate' | 'days';
 
@@ -92,7 +92,7 @@ export function Leads({ route }: { route: Route }) {
               <Icon name="download" /> Export CSV
             </button>
             <button className="btn btn-ghost" onClick={() => setImporting(true)}>
-              <Icon name="upload" /> Import CSV
+              <Icon name="upload" /> Import
             </button>
             <button className="btn btn-primary" onClick={() => setAdding(true)}>
               <Icon name="plus" /> New lead
@@ -224,38 +224,51 @@ function exportCsv(rows: Lead[]) {
 function ImportDialog({ onClose }: { onClose: () => void }) {
   const { importCsv, leads, sync } = useStore();
   // The preview is parsed here with the same code the server uses, so it matches what gets imported.
-  const [file, setFile] = useState<{ name: string; text: string; result: CsvImportResult } | null>(null);
+  // An Excel workbook is converted to CSV here first, so the server always receives CSV.
+  const [file, setFile] = useState<{ name: string; sheet: string | null; text: string; result: CsvImportResult } | null>(null);
+  const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
 
   const read = async (f: File | undefined) => {
     if (!f) return;
-    const text = await f.text();
     setFailed(null);
-    setFile({ name: f.name, text, result: parseLeadsCsv(text) });
+    setFile(null);
+    setReading(true);
+    try {
+      const { csv, sheet } = await readLeadsFile(new Uint8Array(await f.arrayBuffer()));
+      setFile({ name: f.name, sheet, text: csv, result: parseLeadsCsv(csv) });
+    } catch (e) {
+      setFailed(e instanceof Error ? e.message : String(e));
+    } finally {
+      setReading(false);
+    }
   };
 
   const result = file?.result;
   const brokerCount = result ? new Set(result.leads.map((l) => l.broker)).size : 0;
 
   return (
-    <Modal title="Import leads from CSV" onClose={onClose} width="max-w-lg">
+    <Modal title="Import leads" onClose={onClose} width="max-w-lg">
       <div className="space-y-4 text-sm">
         <p className="text-muted">
-          Replaces all {leads.length} current leads{sync.mode === 'api' ? ' on the server, for everyone' : ''} with the leads in the file. Use the same columns as Export CSV.
+          Replaces all {leads.length} current leads{sync.mode === 'api' ? ' on the server, for everyone' : ''} with the leads in the file: a CSV or an Excel workbook (.xlsx),
+          with the same columns as Export CSV. For a workbook, the first sheet is read. Dates can be DD/MM/YYYY or YYYY-MM-DD.
           Reset demo data brings the sample back.
         </p>
         <input
           type="file"
-          accept=".csv,text/csv"
-          aria-label="CSV file"
+          accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          aria-label="CSV or Excel file"
           className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:font-medium file:text-brand"
           onChange={(e) => read(e.target.files?.[0])}
         />
+        {reading && <p className="text-muted">Reading the file…</p>}
         {result && (
           <div className="space-y-2">
             <p>
               <span className="font-semibold">{result.leads.length}</span> leads from {file!.name}
+              {file!.sheet && <span className="text-muted"> (Excel sheet &lsquo;{file!.sheet}&rsquo;)</span>}
               {result.leads.length > 0 && ` · ${brokerCount} broker${brokerCount === 1 ? '' : 's'}`}
             </p>
             {result.errors.length > 0 && (
@@ -273,7 +286,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
             )}
           </div>
         )}
-        {failed && <p className="rounded-lg bg-alert-50 p-3 text-alert">Import failed: {failed}</p>}
+        {failed && <p className="rounded-lg bg-alert-50 p-3 text-alert">{file ? 'Import failed: ' : "Can't read this file. "}{failed}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <button

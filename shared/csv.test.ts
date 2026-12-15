@@ -39,7 +39,7 @@ describe('parseLeadsCsv', () => {
       HEADER,
       'LD-1,Good Co,Ava,Cold,2027-01-05',
       'LD-2,Bad Stage Co,Ava,Won,2027-01-05',
-      'LD-3,Bad Date Co,Ava,Cold,05/01/2027',
+      'LD-3,Bad Date Co,Ava,Cold,31/02/2027',
       'LD-1,Duplicate Co,Ava,Cold,2027-01-05',
       'LD-4,Unsigned Co,Ava,Signed,2027-01-05',
     ].join('\n');
@@ -47,10 +47,17 @@ describe('parseLeadsCsv', () => {
     expect(leads.map((l) => l.id)).toEqual(['LD-1']);
     expect(errors).toEqual([
       "Row 3: Lead Status 'Won' is not one of Cold, Outbound Sent, Quote Sent, Signed, Lost.",
-      "Row 4: Date Created '05/01/2027' is not a YYYY-MM-DD date.",
+      "Row 4: Date Created '31/02/2027' is not a date: use DD/MM/YYYY or YYYY-MM-DD.",
       'Row 5: Lead ID LD-1 appears more than once.',
       'Row 6: a Signed lead needs a Signed Date.',
     ]);
+  });
+
+  it('reads Australian day-first dates, as typed in a spreadsheet', () => {
+    const header = 'Lead ID,Client Name,Broker Name,Lead Status,Date Created,Status Changed Date,Signed Date,Premium (AUD)';
+    const { leads, errors } = parseLeadsCsv(`${header}\nLD-1,Day First Co,Ava,Signed,5/1/2026,15/01/2026 0:00,15.01.2026,900\n`);
+    expect(errors).toEqual([]);
+    expect(leads[0]).toMatchObject({ createdDate: '2026-01-05', statusChangedDate: '2026-01-15', signedDate: '2026-01-15' });
   });
 
   it('fills optional columns with defaults and accepts headers in any order or case', () => {
