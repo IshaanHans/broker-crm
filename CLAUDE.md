@@ -104,7 +104,7 @@ npm run dev          # browser-only app, http://localhost:5173 (like the live de
 npm run dev:all      # API (3001) + app in API mode (5173) together; Ctrl+C stops both
 npm run dev:server   # API only (tsx watch); data in server/.data (PGlite, git-ignored)
 npm run dev:api      # app in API mode only (--strictPort: CORS allows only port 5173)
-npm test             # Vitest, 150 tests; server tests use in-memory PGlite and a fake AI model
+npm test             # Vitest, 158 tests; server tests use in-memory PGlite and a fake AI model
 npx tsc -b           # type-check everything
 npm run build        # tsc -b && vite build -> dist/ (browser-only build, deployed to Pages)
 npm run db:generate  # after editing server/db/schema.ts; rename the migration to something readable
@@ -120,7 +120,8 @@ API sign-in settings (required): `ENTRA_TENANT_ID`, `ENTRA_API_CLIENT_ID`, `AUTH
 
 Other API settings (all optional locally): `PORT`, `DATABASE_URL`, `DATABASE_SSL` (default on with the
 certificate checked; `false` for a local Postgres without TLS; `sslmode`/`ssl` in the URL are removed, so this setting decides), `ALLOWED_ORIGINS`, `ANTHROPIC_API_KEY`,
-`AI_DAILY_LIMIT`, `BROKERAGE_NAME` (default "Example Insurance Brokers"). Deleting `server/.data`
+`AI_DAILY_LIMIT`, `BROKERAGE_NAME` (default "Example Insurance Brokers"), `DEMO_DAILY_RESET`
+(see "Nightly demo reset"; leave it off locally). Deleting `server/.data`
 resets the local database to the sample leads. CI (`.github/workflows/deploy.yml`, Node 22) runs
 `npm ci`, tests and build, then deploys `dist/` to GitHub Pages on every push to `main`.
 `.github/workflows/web-deploy.yml` deploys the API-mode app to Azure Static Web Apps (see Phase 3).
@@ -180,8 +181,10 @@ pulls checked 2026-12-16), so Container Apps can pull it without credentials. It
 
 - **Excel import:** tested against openpyxl files reshaped to Excel's layout, but not yet against a
   file saved by Excel itself. The user has Excel and was asked to try one.
-- Visitors share one dataset, so one visitor sees another's changes. A manager can Reset demo data;
-  a nightly reset is an idea in the README.
+- Visitors share one dataset, so one visitor sees another's changes until the nightly reset (or a
+  manager's Reset demo data).
+- AI daily limits roll over at midnight UTC (11 am Sydney in summer); the demo reset uses Sydney's
+  day. Aligning them is a one-line change (`toISODate` in `server/ai/service.ts` → `sydneyDay`).
 - No self-service account deletion; the owner deletes accounts by hand (PRIVACY.md says so).
 - `userFor` upserts the user on every request (one extra query). Fine at this size.
 - `dev:all` can't stop the app if the API crashes after it has started (tsx watch stays alive). The
@@ -401,6 +404,21 @@ variables `ENTRA_AUTHORITY`, `ENTRA_CLIENT_ID`, `ENTRA_API_SCOPE` feed `web-depl
 without them. **Deploy order for auth changes:** API first, then the frontend; the other way round
 the old API's CORS refuses the `authorization` header. Tested from a phone on mobile data: sign-up,
 visitor limits and the 5-a-day AI allowance work.
+
+## Nightly demo reset (built 2026-12-17)
+
+- `server/demoReset.ts`, on when `DEMO_DAILY_RESET=true`. The API scales to zero, so nothing runs at
+  midnight: the `signedIn` middleware calls it, and the first signed-in request of each **Sydney**
+  day (`Intl`, `Australia/Sydney`; the container's clock is UTC) restores a fresh sample dated from
+  today before answering. `/health` and signed-out requests never trigger it.
+- Table `demo_resets` (day primary key): inserting today's row (on conflict do nothing) and replacing
+  the leads happen in one transaction, so concurrent requests reset once and a failed reset retries.
+  The server remembers the day it checked, so later requests that day cost no query.
+- Wiped: leads, their activity and AI summaries (cascades). Kept: `users`, `ai_usage`,
+  `ai_user_usage`, `ai_questions`. `me` returns `dailyReset`, and the sidebar then says so.
+- The first deploy with it on resets production straight away (no row for today yet).
+- Tests: `server/demoReset.test.ts`. A local browser check needs a copy of `dist-server/` run from a
+  scratch folder (no `.env` there), or the reset would wipe the dev branch or `server/.data`.
 
 ## When Azure for Students ends
 

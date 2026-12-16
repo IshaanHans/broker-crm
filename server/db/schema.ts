@@ -134,3 +134,12 @@ export const aiQuestions = pgTable('ai_questions', {
   query: jsonb('query').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * The days the demo data was put back to the sample (DEMO_DAILY_RESET). Inserting today's row
+ * decides which request does the day's reset, so it happens once a day even with requests at once.
+ */
+export const demoResets = pgTable('demo_resets', {
+  day: date('day', { mode: 'string' }).primaryKey(),
+  resetAt: timestamp('reset_at', { withTimezone: true }).notNull().defaultNow(),
+});

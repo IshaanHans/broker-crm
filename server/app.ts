@@ -6,6 +6,7 @@ import { createHTTPServer } from '@trpc/server/adapters/standalone';
 import type { AiConfig } from './ai/service';
 import { AuthError, bearerToken, type Identity, type VerifyToken } from './auth';
 import type { Db } from './db/client';
+import type { DemoReset } from './demoReset';
 import { appRouter, type Context } from './router';
 import { userFor } from './users';
 
@@ -24,12 +25,15 @@ export function createApiServer({
   now = () => new Date(),
   ai,
   auth,
+  demoReset,
 }: {
   db: Db;
   allowedOrigins: string[];
   now?: () => Date;
   ai?: AiConfig;
   auth: AuthSettings;
+  /** The nightly demo reset (DEMO_DAILY_RESET); off when missing. */
+  demoReset?: DemoReset;
 }) {
   /** The user for a request: from a valid token, or none (the router then answers 401). */
   async function signedInUser(authorization: string | undefined): Promise<Context['user']> {
@@ -46,7 +50,7 @@ export function createApiServer({
 
   return createHTTPServer({
     router: appRouter,
-    createContext: async ({ req }): Promise<Context> => ({ db, now, ai, user: await signedInUser(req.headers.authorization) }),
+    createContext: async ({ req }): Promise<Context> => ({ db, now, ai, demoReset, user: await signedInUser(req.headers.authorization) }),
     // Allows CSV imports of a few thousand leads; larger bodies are refused.
     maxBodySize: 6 * 1024 * 1024,
     // Browsers only let the listed sites read responses (CORS).

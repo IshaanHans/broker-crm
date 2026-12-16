@@ -16,6 +16,8 @@
  * - AUTH_DISABLED: "true" runs without sign-in, everyone acting as one local manager. For local
  *   development only: refused when NODE_ENV is "production".
  * - BROKERAGE_NAME: the brokerage named in AI email drafts. Default "Example Insurance Brokers".
+ * - DEMO_DAILY_RESET: "true" puts the leads back to the sample each day (Sydney time), on the first
+ *   signed-in request of the day. Accounts and AI usage are kept. Default: off (local data is kept).
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { createServer } from 'node:net';
@@ -24,6 +26,7 @@ import { generateSampleLeads } from '../shared/sampleLeads';
 import { openDatabase } from './db/client';
 import { countLeads, replaceLeads } from './leads';
 import { createApiServer, type AuthSettings } from './app';
+import { dailyDemoReset } from './demoReset';
 import { entraVerifier } from './auth';
 import type { AiConfig } from './ai/service';
 import { AI_MODEL, claudeModel } from './ai/model';
@@ -99,7 +102,10 @@ const ai: AiConfig = {
 };
 console.log(hasKey ? `AI features on (${AI_MODEL}, up to ${ai.dailyLimit} requests a day).` : 'AI features off: no ANTHROPIC_API_KEY in .env.');
 
-const server = createApiServer({ db, allowedOrigins, ai, auth });
+const demoReset = process.env.DEMO_DAILY_RESET?.trim().toLowerCase() === 'true' ? dailyDemoReset() : undefined;
+if (demoReset) console.log('Nightly demo reset on: the first signed-in request each day (Sydney time) restores the sample leads.');
+
+const server = createApiServer({ db, allowedOrigins, ai, auth, demoReset });
 
 server.once('error', portTaken);
 server.listen(port, () => {

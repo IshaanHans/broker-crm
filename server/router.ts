@@ -14,6 +14,7 @@ import { moveLead, newLead, nextLeadId, reassignLead } from '../shared/leadOps';
 import { generateSampleLeads } from '../shared/sampleLeads';
 import { INSURANCE_TYPES, STAGES } from '../shared/types';
 import type { Db } from './db/client';
+import type { DemoReset } from './demoReset';
 import { NotFoundError, RuleError, addNote, changeLead, getLead, insertLead, leadIds, listLeads, replaceLeads } from './leads';
 import { MAX_QUESTION_LENGTH } from './ai/questions';
 import { USER_DAILY_LIMITS, aiSummaryFor, askPipeline, draftEmailFor, type AiConfig } from './ai/service';
@@ -27,6 +28,8 @@ export interface Context {
   ai?: AiConfig;
   /** The signed-in user, or null when the request had no valid token. */
   user: User | null;
+  /** The nightly demo reset (DEMO_DAILY_RESET); off when missing. */
+  demoReset?: DemoReset;
 }
 
 const AI_OFF: AiConfig = { model: null, dailyLimit: 0 };
@@ -44,9 +47,13 @@ const procedure = t.procedure.use(async ({ next }) => {
   return result;
 });
 
-/** Needs a signed-in user, and gives every procedure the user's scope of leads. */
-const signedIn = procedure.use(({ ctx, next }) => {
+/**
+ * Needs a signed-in user, and gives every procedure the user's scope of leads. With the nightly
+ * reset on, the first signed-in request of the day restores the sample leads before going on.
+ */
+const signedIn = procedure.use(async ({ ctx, next }) => {
   if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Please sign in.' });
+  await ctx.demoReset?.(ctx.db, ctx.now());
   return next({ ctx: { user: ctx.user, scope: scopeOf(ctx.user) } });
 });
 
@@ -80,7 +87,7 @@ export const appRouter = t.router({
   health: procedure.query(() => ({ ok: true })),
 
   /** Who is signed in, and what their role lets them do. */
-  me: signedIn.query(({ ctx }) => ({ ...ctx.user, aiDailyLimit: (ctx.ai?.userLimits ?? USER_DAILY_LIMITS)[ctx.user.role] })),
+  me: signedIn.query(({ ctx }) => ({ ...ctx.user, aiDailyLimit: (ctx.ai?.userLimits ?? USER_DAILY_LIMITS)[ctx.user.role], dailyReset: !!ctx.demoReset })),
 
   users: t.router({
     list: managerOnly.query(({ ctx }) => listUsers(ctx.db)),

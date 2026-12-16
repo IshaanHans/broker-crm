@@ -17,7 +17,7 @@ The full version, with the API, Postgres and the AI features, runs on Azure behi
 - **AI:** Claude API (Claude Haiku 5.5) through the Anthropic TypeScript SDK, server-side only
 - **Hosting:** Azure Container Apps (API), Azure Static Web Apps (frontend), GitHub Pages (public demo)
 - **CI/CD:** GitHub Actions, with OIDC sign-in to Azure and container images on GitHub's registry
-- **Testing:** Vitest (150 tests)
+- **Testing:** Vitest (158 tests)
 
 ## Highlights
 
@@ -25,7 +25,7 @@ The full version, with the API, Postgres and the AI features, runs on Azure behi
 - **Sign-in and roles enforced on the server.** Every API call carries an Entra access token whose signature, issuer, audience, expiry and scope are checked. Brokers can only reach their own leads (another broker's lead is simply "not found"), only managers can import, reset, reassign or change roles, and every rule is tested on every route.
 - **End-to-end types.** The browser's API client is typed from the server's tRPC router, so a changed procedure or input is a compile error, not a runtime bug. Every input is validated with Zod.
 - **One set of business rules.** Browser and server change leads through the same `shared/leadOps.ts`. The server is the authority, rows are locked in a transaction, and Postgres check constraints enforce key rules again.
-- **150 tests** cover the metrics, CSV and Excel import, sign-in and role checks (with real signed test tokens), the API (against real in-memory Postgres and over real HTTP) and the AI features (with a fake model, so tests cost nothing).
+- **158 tests** cover the metrics, CSV and Excel import, sign-in and role checks (with real signed test tokens), the API (against real in-memory Postgres and over real HTTP) and the AI features (with a fake model, so tests cost nothing).
 - **Secure CI/CD.** GitHub Actions signs in to Azure with OIDC as a managed identity that can change only the frontend site, so no Azure password or key is stored in GitHub. The API image contains no secrets; the Claude API key is an encrypted Container Apps secret.
 - **Cost controls.** The API scales to zero, hosting and sign-in run on free tiers, and a budget alert watches the subscription. Each person has a daily AI allowance by role, under an overall daily cap, both taken in one Postgres transaction. AI calls use low effort with token and time limits, and summaries and pipeline questions are cached so repeats are free.
 
@@ -67,6 +67,7 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 - **Visitors** (every new account) can explore and change the demo leads and try 5 AI requests a day, but can't import, reset, reassign or manage users.
 - **Brokers** are locked to their own leads, in the screens and on the server: lists, stage changes, notes, new leads, AI summaries, email drafts and pipeline answers all cover only their book. 20 AI requests a day.
 - **Managers** see everything, and a **Users** page lets them make someone a broker (linked to a broker name), a manager or a visitor. 50 AI requests a day.
+- **The demo leads reset every night** (Sydney time), so one visitor's changes don't stay for the next. Accounts and AI allowances are kept.
 - All of this is enforced by the API on every request; the screens only hide what the server would refuse. The public demo has no accounts and works as before.
 
 ### Dashboard
@@ -164,7 +165,7 @@ It aims for a realistic book of business: about a quarter signed and a quarter l
 ```bash
 npm install
 npm run dev          # the app in browser-only mode: http://localhost:5173
-npm test             # all 150 tests
+npm test             # all 158 tests
 npm run build        # production build in dist/
 ```
 
@@ -185,7 +186,7 @@ npm run dev:api      # the app, connected to the API: http://localhost:5173
 
 The API needs sign-in settings: `ENTRA_TENANT_ID` and `ENTRA_API_CLIENT_ID` (the External ID tenant and the API's app registration), and `AUTH_MANAGERS` (comma-separated Entra object IDs of managers). Without them it refuses to start; `AUTH_DISABLED=true` runs without sign-in as a single local manager, for local development only, and is refused in production. The app's sign-in settings (`VITE_ENTRA_AUTHORITY`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_API_SCOPE`) go in a git-ignored `.env.api.local`; none of these are secrets.
 
-It also reads these optional settings: `PORT` (default 3001), `DATABASE_URL` (a Postgres connection string; without it PGlite is used), `DATABASE_SSL` (TLS with a checked certificate is on for `DATABASE_URL`; `false` turns it off for a local Postgres without TLS), `ALLOWED_ORIGINS` (sites allowed to call it from a browser; default the dev server), `ANTHROPIC_API_KEY` (turns on the AI features), `AI_DAILY_LIMIT` (the overall daily limit, default 50) and `BROKERAGE_NAME` (the brokerage named in email drafts; default "Example Insurance Brokers"). Locally, put secrets in a `.env` file in the project root, which git ignores. Never give a secret a `VITE_` prefix: Vite builds those into the browser bundle. After changing `server/db/schema.ts`, run `npm run db:generate` to create the migration.
+It also reads these optional settings: `PORT` (default 3001), `DATABASE_URL` (a Postgres connection string; without it PGlite is used), `DATABASE_SSL` (TLS with a checked certificate is on for `DATABASE_URL`; `false` turns it off for a local Postgres without TLS), `ALLOWED_ORIGINS` (sites allowed to call it from a browser; default the dev server), `ANTHROPIC_API_KEY` (turns on the AI features), `AI_DAILY_LIMIT` (the overall daily limit, default 50), `DEMO_DAILY_RESET` (`true` puts the leads back to the sample on the first signed-in request of each Sydney day; off by default, so local data is kept) and `BROKERAGE_NAME` (the brokerage named in email drafts; default "Example Insurance Brokers"). Locally, put secrets in a `.env` file in the project root, which git ignores. Never give a secret a `VITE_` prefix: Vite builds those into the browser bundle. After changing `server/db/schema.ts`, run `npm run db:generate` to create the migration.
 
 ## Deployment
 
@@ -238,7 +239,7 @@ I built this with Claude as my coding partner, first in the Claude app and then 
 
 **How I worked**
 - **One change at a time, with clear requirements.** For example, the client summary came with its revenue bands, cover rules, flag examples, the label it had to carry, and the tests it needed.
-- **Tests and build before every commit.** There are 150 tests: the metrics, the client summary, the sample data, CSV and Excel import, saved data, sign-in and every role on every route (with real signed test tokens: expired, forged, wrong audience, wrong scope), the API, which is tested against a real in-memory Postgres and over real HTTP with the browser's own client, and the AI summary, email draft and pipeline questions, tested with a fake model so the tests cost nothing. One of them checks that no name, email, phone number or address reaches the model, even from a note.
+- **Tests and build before every commit.** There are 158 tests: the metrics, the client summary, the sample data, CSV and Excel import, saved data, sign-in and every role on every route (with real signed test tokens: expired, forged, wrong audience, wrong scope), the nightly reset (once a day even with requests at once; accounts and AI usage kept), the API, which is tested against a real in-memory Postgres and over real HTTP with the browser's own client, and the AI summary, email draft and pipeline questions, tested with a fake model so the tests cost nothing. One of them checks that no name, email, phone number or address reaches the model, even from a note.
 - **Reviewing the diff, then a commit per change.** The git history shows each feature and fix separately.
 - **Checking in a real browser, not just in code.** I took screenshots of the running app at desktop and phone width (390px), in light and dark mode, with headless Chrome, checked every page for content running off the screen, and drove the app against the API, including a change refused by the server and the API being down.
 - **Checking costs before spending.** Every Azure service was priced before it was created, and real AI calls were counted and approved before they ran.
@@ -264,7 +265,6 @@ I built this with Claude as my coding partner, first in the Claude app and then 
 ## What I'd build next
 
 - **Self-service account deletion** and automatic removal of inactive visitor accounts.
-- **A nightly reset of the demo data,** so one visitor's changes don't stay for the next.
 - **Moving the API key to Azure Key Vault,** read by the container app through a managed identity.
 - **Azure Database for PostgreSQL** for real use, for backups and support beyond Neon's free plan.
 - **Renewal tracking** for signed policies.

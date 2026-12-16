@@ -193,6 +193,7 @@ function Shell() {
           </p>
           <p className="px-2 text-[11px] text-white/40">
             Demo with fictional data. Don&rsquo;t enter real personal information.{' '}
+            {me?.dailyReset && <>The leads reset every night (Sydney time).{' '}</>}
             <PrivacyLink className="underline hover:text-white">Privacy</PrivacyLink>
           </p>
         </div>
