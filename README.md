@@ -134,7 +134,7 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 - **In the browser (the public demo):** lead changes are saved in localStorage, so the demo behaves like a working CRM without a server.
 - **On the server (with the API):** leads are kept in Postgres behind the API and shared by everyone using it. On Azure that's Neon serverless Postgres in Sydney, so data survives restarts. Changes show on screen straight away and are then confirmed by the server. If the server refuses a change, for example because someone else changed the lead first, the app shows why and reloads.
 
-The app always opens in the management view. **Reset demo data** in the sidebar loads a fresh sample and returns to the management view.
+The app always opens in the management view. **Reset demo data** in the sidebar loads a fresh sample and returns to the management view (on Azure, only managers have it). On Azure the leads are also reset every night (Sydney time), keeping accounts and AI allowances.
 
 ### Privacy
 All data in the app is fictional, and the app says so wherever data can be entered: the sidebar, notes, Import and New lead. Each AI feature states what it sends to Claude and what Anthropic does with it. [PRIVACY.md](PRIVACY.md) covers what's stored where, exactly what goes to Claude, Anthropic's retention, how the Australian Privacy Principles would apply, and what real use would need first.
@@ -212,12 +212,13 @@ shared/   Code used by both the browser and the server
 server/   The API (Node.js)
   router.ts        tRPC procedures, with every input checked by Zod
   leads.ts         Reading and saving leads in a transaction, with the activity log
-  db/schema.ts     Drizzle tables for leads, activities, saved AI summaries and questions, and AI usage; migrations in db/migrations
+  db/schema.ts     Drizzle tables for leads, activities, users and roles, saved AI summaries and questions, AI usage and demo resets; migrations in db/migrations
   db/client.ts     Postgres connection: PGlite locally, a real Postgres server when DATABASE_URL is set
   ai/              AI features: what is sent (facts.ts), the Claude call (model.ts), the summary and email prompts
                    and checks (summary.ts, email.ts, checks.ts), pipeline questions (questions.ts), caching and the daily limit (service.ts)
   auth.ts          Checks access tokens: signature against Entra's keys, issuer, audience, expiry, scope
   users.ts         Users and roles, and which leads each role may reach
+  demoReset.ts     The nightly demo reset: the first signed-in request of each Sydney day restores the sample
   app.ts, index.ts HTTP server with sign-in and CORS, and startup
 src/      The React app
   store.tsx        State and actions, saved in the browser or sent to the API
