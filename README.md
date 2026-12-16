@@ -4,7 +4,7 @@ A lead-tracking and broker-performance CRM for Australian insurance brokerages. 
 
 **Live demo:** https://ishaanhans.github.io/broker-crm/ (browser-only, 120 fictional sample leads, no sign-up)
 
-The full version, with the API, Postgres and the AI features, runs on Azure. It is limited to the owner's IP address until Microsoft sign-in is added (see [What I'd build next](#what-id-build-next)), so the public demo is the version anyone can open.
+The full version, with the API, Postgres and the AI features, runs on Azure behind Microsoft Entra sign-in. Anyone can create an account with an email one-time code and explore it as a visitor; managers and brokers get their own access, enforced by the server.
 
 <!-- Demo GIF goes here: ![Broker CRM demo](docs/demo.gif) -->
 
@@ -12,6 +12,7 @@ The full version, with the API, Postgres and the AI features, runs on Azure. It 
 
 - **Frontend:** React 18, TypeScript, Vite, Tailwind CSS v4
 - **API:** Node.js, tRPC v11, Zod, Drizzle ORM
+- **Sign-in:** Microsoft Entra External ID (MSAL in the browser, tokens checked on the server with `jose`)
 - **Database:** Neon serverless Postgres (AWS Sydney), with PGlite (Postgres in WebAssembly) for local runs and tests
 - **AI:** Claude API (Claude Haiku 5.5) through the Anthropic TypeScript SDK, server-side only
 - **Hosting:** Azure Container Apps (API), Azure Static Web Apps (frontend), GitHub Pages (public demo)
@@ -21,18 +22,21 @@ The full version, with the API, Postgres and the AI features, runs on Azure. It 
 ## Highlights
 
 - **AI features with guardrails.** A client summary, a follow-up email draft and plain-English questions about the pipeline. Every answer is checked before it's shown (structure, length, and every dollar amount and day count must match the lead's data), with a fallback when a check fails. The model never receives names, emails, phone numbers or addresses, and a test proves it.
+- **Sign-in and roles enforced on the server.** Every API call carries an Entra access token whose signature, issuer, audience, expiry and scope are checked. Brokers can only reach their own leads (another broker's lead is simply "not found"), only managers can import, reset, reassign or change roles, and every rule is tested on every route.
 - **End-to-end types.** The browser's API client is typed from the server's tRPC router, so a changed procedure or input is a compile error, not a runtime bug. Every input is validated with Zod.
 - **One set of business rules.** Browser and server change leads through the same `shared/leadOps.ts`. The server is the authority, rows are locked in a transaction, and Postgres check constraints enforce key rules again.
 - **150 tests** cover the metrics, CSV and Excel import, sign-in and role checks (with real signed test tokens), the API (against real in-memory Postgres and over real HTTP) and the AI features (with a fake model, so tests cost nothing).
 - **Secure CI/CD.** GitHub Actions signs in to Azure with OIDC as a managed identity that can change only the frontend site, so no Azure password or key is stored in GitHub. The API image contains no secrets; the Claude API key is an encrypted Container Apps secret.
-- **Cost controls.** The API scales to zero, hosting runs on free tiers, and a budget alert watches the subscription. AI calls have a daily limit enforced atomically in Postgres, use low effort with token and time limits, and summaries and pipeline questions are cached so repeats are free.
+- **Cost controls.** The API scales to zero, hosting and sign-in run on free tiers, and a budget alert watches the subscription. Each person has a daily AI allowance by role, under an overall daily cap, both taken in one Postgres transaction. AI calls use low effort with token and time limits, and summaries and pipeline questions are cached so repeats are free.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     U["User's browser"] -->|"loads the app"| SWA["Azure Static Web Apps<br/>React app"]
-    U -->|"tRPC over HTTPS"| API["Azure Container Apps<br/>Node.js API"]
+    U -->|"signs in (email code)"| ENTRA["Microsoft Entra<br/>External ID"]
+    U -->|"tRPC over HTTPS<br/>with access token"| API["Azure Container Apps<br/>Node.js API"]
+    API -.->|"checks token signature"| ENTRA
     API -->|"Drizzle, TLS"| DB[("Neon Postgres<br/>Sydney")]
     API -->|"facts only, no contact details"| AI["Claude API<br/>Haiku 5.5"]
     GH["GitHub Actions"] -->|"build and deploy (OIDC)"| SWA
@@ -40,7 +44,7 @@ flowchart LR
     GHCR -->|"commit-pinned image"| API
 ```
 
-The browser loads the app from Static Web Apps, then calls the API directly. The API runs a container image built and tested by GitHub Actions, pinned to the commit it was built from.
+The browser loads the app from Static Web Apps, signs in with Entra, then calls the API directly with an access token. The API checks the token against Entra's published keys and decides what the user may do from its own users table. It runs a container image built and tested by GitHub Actions, pinned to the commit it was built from.
 
 There are three versions of the app:
 
@@ -49,7 +53,7 @@ There are three versions of the app:
 | Where | GitHub Pages | Static Web Apps + Container Apps | Your machine (`npm run dev:all`) |
 | Data | Your browser (localStorage) | Neon Postgres, `production` branch | PGlite on disk, or a separate Neon `dev` branch |
 | Client summary | Rule-based | AI (Claude), with a rule-based fallback | AI if an API key is set, otherwise rule-based |
-| Who can use it | Anyone | Owner's IP only, until sign-in is added | You |
+| Who can use it | Anyone, no account | Anyone who signs in (new accounts are visitors) | You |
 
 ## What it does
 
@@ -57,6 +61,13 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 
 - **Management (all brokers)** sees the whole team: pipeline health, premium written and how each broker is tracking.
 - **A broker** sees only their own leads, pipeline and follow-ups.
+
+### Sign-in and roles (Azure version)
+- **Sign in or create an account** with an email address and a one-time code (Microsoft Entra External ID); there's no password. The sidebar shows who's signed in, their role and **Sign out**.
+- **Visitors** (every new account) can explore and change the demo leads and try 5 AI requests a day, but can't import, reset, reassign or manage users.
+- **Brokers** are locked to their own leads, in the screens and on the server: lists, stage changes, notes, new leads, AI summaries, email drafts and pipeline answers all cover only their book. 20 AI requests a day.
+- **Managers** see everything, and a **Users** page lets them make someone a broker (linked to a broker name), a manager or a visitor. 50 AI requests a day.
+- All of this is enforced by the API on every request; the screens only hide what the server would refuse. The public demo has no accounts and works as before.
 
 ### Dashboard
 - KPIs: total leads, signed, bound premium, open quoted premium, average days to sign, and leads needing follow-up.
@@ -94,7 +105,7 @@ The CRM has two audiences, and a **"Viewing as"** switch in the sidebar moves be
 - With the API running and an Anthropic API key set, **Generate AI summary** asks Claude Haiku 5.5 for the summary, a suggested next step and up to three flags. It is tagged "AI" in the card, with a link back to the rule-based version.
 - **The browser sends only the lead ID.** The server loads the lead and sends Claude only the business facts: industry, size, stage, days in stage, cover, premium, and broker notes with names, emails, phone numbers, links and the address replaced by placeholders. The server works out every figure, so the model never calculates one.
 - **Every answer is checked** before it is shown: a fixed structure (checked with Zod), length limits, and every dollar amount, day count and staff count must match the lead's data. If a check fails, the model declines, or the call errors, the card keeps the rule-based summary and says why.
-- **Saved and limited:** a passing answer is saved in Postgres and reused until the lead changes, and a daily limit (50 by default) caps what it can cost. Haiku 5.5 costs a fraction of a cent per summary.
+- **Saved and limited:** a passing answer is saved in Postgres and reused until the lead changes. Each person's daily allowance (by role) and an overall daily limit (50 by default) cap what it can cost. Haiku 5.5 costs a fraction of a cent per summary.
 
 ### AI follow-up email draft (with the API)
 - **Draft follow-up email** in the lead drawer asks Claude for an email that suits the stage: an introduction for a cold lead, a request for quote details, a quote follow-up, a cross-sell check-in for a signed client, or a pre-renewal check-in for a lost one.
@@ -172,17 +183,19 @@ npm run dev:server   # the API on http://localhost:3001, data kept in server/.da
 npm run dev:api      # the app, connected to the API: http://localhost:5173
 ```
 
-The API reads these optional settings: `PORT` (default 3001), `DATABASE_URL` (a Postgres connection string; without it PGlite is used), `DATABASE_SSL` (TLS with a checked certificate is on for `DATABASE_URL`; `false` turns it off for a local Postgres without TLS), `ALLOWED_ORIGINS` (sites allowed to call it from a browser; default the dev server), `ANTHROPIC_API_KEY` (turns on the AI features), `AI_DAILY_LIMIT` (default 50) and `BROKERAGE_NAME` (the brokerage named in email drafts; default "Example Insurance Brokers"). Locally, put secrets in a `.env` file in the project root, which git ignores. Never give a secret a `VITE_` prefix: Vite builds those into the browser bundle. After changing `server/db/schema.ts`, run `npm run db:generate` to create the migration.
+The API needs sign-in settings: `ENTRA_TENANT_ID` and `ENTRA_API_CLIENT_ID` (the External ID tenant and the API's app registration), and `AUTH_MANAGERS` (comma-separated Entra object IDs of managers). Without them it refuses to start; `AUTH_DISABLED=true` runs without sign-in as a single local manager, for local development only, and is refused in production. The app's sign-in settings (`VITE_ENTRA_AUTHORITY`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_API_SCOPE`) go in a git-ignored `.env.api.local`; none of these are secrets.
+
+It also reads these optional settings: `PORT` (default 3001), `DATABASE_URL` (a Postgres connection string; without it PGlite is used), `DATABASE_SSL` (TLS with a checked certificate is on for `DATABASE_URL`; `false` turns it off for a local Postgres without TLS), `ALLOWED_ORIGINS` (sites allowed to call it from a browser; default the dev server), `ANTHROPIC_API_KEY` (turns on the AI features), `AI_DAILY_LIMIT` (the overall daily limit, default 50) and `BROKERAGE_NAME` (the brokerage named in email drafts; default "Example Insurance Brokers"). Locally, put secrets in a `.env` file in the project root, which git ignores. Never give a secret a `VITE_` prefix: Vite builds those into the browser bundle. After changing `server/db/schema.ts`, run `npm run db:generate` to create the migration.
 
 ## Deployment
 
 Three GitHub Actions workflows run on pushes to `main`:
 
 - **`deploy.yml`** runs the tests and build, then publishes the browser-only demo to GitHub Pages.
-- **`api-image.yml`** runs when server code changes. It type-checks and tests, builds the `Dockerfile`, starts the image and checks that it answers `/health`, then publishes it to GitHub Container Registry tagged with the commit. The image runs plain JavaScript bundled by esbuild (`npm run build:server`), has only production packages, runs as a non-root user and contains no secrets.
-- **`web-deploy.yml`** runs when the app changes. It tests, builds the app in API mode, checks that no server code or secrets ended up in the bundle, then deploys to Azure Static Web Apps. It signs in to Azure with OIDC as a managed identity that can change only that site, so GitHub stores no Azure password or key.
+- **`api-image.yml`** runs when server code changes. It type-checks and tests, builds the `Dockerfile`, starts the image and checks that it answers `/health` and refuses a request without a token, then publishes it to GitHub Container Registry tagged with the commit. The image runs plain JavaScript bundled by esbuild (`npm run build:server`), has only production packages, runs as a non-root user and contains no secrets.
+- **`web-deploy.yml`** runs when the app changes. It tests, builds the app in API mode with the sign-in settings from repository variables, checks that no server code or secrets ended up in the bundle, then deploys to Azure Static Web Apps. It signs in to Azure with OIDC as a managed identity that can change only that site, so GitHub stores no Azure password or key.
 
-On Azure, the API runs on Container Apps (Consumption plan, scaling to zero) using an image pinned to a commit's `sha-` tag, so what runs is exactly what was tested. Ingress is limited to the owner's IP address, and CORS allows only the Static Web Apps site. The Claude API key and the database URL are encrypted Container Apps secrets, never in code, the image or CI. Data is on Neon serverless Postgres in Sydney; local development uses a separate Neon `dev` branch, so testing on a laptop never touches the live data.
+On Azure, the API runs on Container Apps (Consumption plan, scaling to zero) using an image pinned to a commit's `sha-` tag, so what runs is exactly what was tested. Every request except the health check needs a valid sign-in token, and CORS allows only the Static Web Apps site. The Claude API key and the database URL are encrypted Container Apps secrets, never in code, the image or CI. Data is on Neon serverless Postgres in Sydney; local development uses a separate Neon `dev` branch, so testing on a laptop never touches the live data.
 
 ## Project structure
 
@@ -200,14 +213,17 @@ server/   The API (Node.js)
   db/client.ts     Postgres connection: PGlite locally, a real Postgres server when DATABASE_URL is set
   ai/              AI features: what is sent (facts.ts), the Claude call (model.ts), the summary and email prompts
                    and checks (summary.ts, email.ts, checks.ts), pipeline questions (questions.ts), caching and the daily limit (service.ts)
-  app.ts, index.ts HTTP server with CORS, and startup
+  auth.ts          Checks access tokens: signature against Entra's keys, issuer, audience, expiry, scope
+  users.ts         Users and roles, and which leads each role may reach
+  app.ts, index.ts HTTP server with sign-in and CORS, and startup
 src/      The React app
   store.tsx        State and actions, saved in the browser or sent to the API
-  lib/api.ts       tRPC client, typed from the server's router
+  lib/api.ts       tRPC client, typed from the server's router, sending the access token
+  lib/auth.ts      Sign-in with MSAL (API builds only)
   lib/metrics.ts   Pure functions for every KPI, funnel and broker stat
   lib/summary.ts   Rule-based client summary for the lead drawer
   components/      Lead drawer, stage-change and lost dialogs, shared UI
-  views/           Dashboard, Pipeline, Leads, Brokers
+  views/           Dashboard, Pipeline, Leads, Brokers, Users (managers), SignIn
 scripts/  Sample file generator, Excel test fixtures, the API bundler
 Dockerfile         The API's container image
 data/leads.csv     An example file for Import, made by scripts/sample-file.ts (npm run sample:file); leads.xlsx is the same as a workbook
@@ -222,7 +238,7 @@ I built this with Claude as my coding partner, first in the Claude app and then 
 
 **How I worked**
 - **One change at a time, with clear requirements.** For example, the client summary came with its revenue bands, cover rules, flag examples, the label it had to carry, and the tests it needed.
-- **Tests and build before every commit.** There are 150 tests: the metrics, the client summary, the sample data, CSV and Excel import, saved data, the API, which is tested against a real in-memory Postgres and over real HTTP with the browser's own client, and the AI summary, email draft and pipeline questions, tested with a fake model so the tests cost nothing. One of them checks that no name, email, phone number or address reaches the model, even from a note.
+- **Tests and build before every commit.** There are 150 tests: the metrics, the client summary, the sample data, CSV and Excel import, saved data, sign-in and every role on every route (with real signed test tokens: expired, forged, wrong audience, wrong scope), the API, which is tested against a real in-memory Postgres and over real HTTP with the browser's own client, and the AI summary, email draft and pipeline questions, tested with a fake model so the tests cost nothing. One of them checks that no name, email, phone number or address reaches the model, even from a note.
 - **Reviewing the diff, then a commit per change.** The git history shows each feature and fix separately.
 - **Checking in a real browser, not just in code.** I took screenshots of the running app at desktop and phone width (390px), in light and dark mode, with headless Chrome, checked every page for content running off the screen, and drove the app against the API, including a change refused by the server and the API being down.
 - **Checking costs before spending.** Every Azure service was priced before it was created, and real AI calls were counted and approved before they ran.
@@ -234,18 +250,21 @@ I built this with Claude as my coding partner, first in the Claude app and then 
 - **Problems that only appear in a broker's view,** which has fewer leads. These were funnel labels overflowing narrow bars, and a monthly chart that skipped empty months instead of showing zeros.
 - **A confusing saved setting.** Coming back to the demo, I only saw one broker's leads, because the "Viewing as" choice was being saved with the data. It now always opens in the management view, and Reset demo data returns to it too.
 - **Unrealistic data.** With no way to lose a lead, every unsigned lead had to be recent, so the first generated sample showed a spike of new leads in the last two months. Adding the Lost stage let the sample cover a full year.
+- **Tests that passed for the wrong reason.** The first "wrong audience" and "wrong issuer" token tests passed tokens that were actually valid, because the test helper set the right values after the overrides. They failed to fail, which is how it was caught; the helper was fixed before the checks were trusted.
 - **A stale container image.** Azure kept running a cached `latest` image after an update, so deployments now pin the exact commit's image tag.
 - **Small polish:** "1 policies", a stray space in `Showing only <broker>'s leads`, and a lost lead's drawer showing the same date twice.
 
 **Decisions I made**
 - **The public demo stays browser-only.** It runs without a server, so visitors can't break it or fill it with junk, and no API key is exposed.
 - **Neon instead of Azure Database for PostgreSQL, for now.** Azure's smallest Postgres server would cost about US$23 a month on a student subscription; Neon's free plan in Sydney costs nothing and has separate dev and production branches.
-- **An IP restriction until sign-in exists.** The API has no sign-in yet, so Azure's ingress rules let only the owner reach it. CORS alone is not authentication.
+- **Entra External ID over Auth0.** Both are free at this size. Entra fits the rest of the Azure stack, and a university directory that blocks app registrations was worked around with a separate External ID tenant. Roles live in the app's own database either way, so the provider only proves who someone is.
+- **An IP restriction until sign-in existed.** Before sign-in was added, Azure's ingress rules let only the owner reach the API, because CORS alone is not authentication. It was removed only after the API refused unsigned requests.
+- **Open sign-up as visitors, not a shared demo password.** A password printed on a resume gets passed around and mixes everyone under one identity; separate accounts keep per-person AI limits meaningful.
 
 ## What I'd build next
 
-- **Microsoft Entra ID sign-in with roles.** Managers see every lead and brokers only their own, enforced on the server in every API call (lists, stage changes, notes, import and the AI features), not just hidden in the UI. This is what makes the Azure version safe to open up.
-- **Per-user AI limits,** replacing today's shared daily limit.
+- **Self-service account deletion** and automatic removal of inactive visitor accounts.
+- **A nightly reset of the demo data,** so one visitor's changes don't stay for the next.
 - **Moving the API key to Azure Key Vault,** read by the container app through a managed identity.
-- **Azure Database for PostgreSQL** when the app goes public, for backups and support beyond Neon's free plan.
+- **Azure Database for PostgreSQL** for real use, for backups and support beyond Neon's free plan.
 - **Renewal tracking** for signed policies.

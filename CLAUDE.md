@@ -11,8 +11,8 @@ React, the Claude API and Azure. **Keep all names, data and branding fictional o
 commits, the README, the UI and this file (e.g. `example.com` emails, "Example Insurance Brokers").
 
 - Repo: https://github.com/IshaanHans/broker-crm (public). Live demo: https://ishaanhans.github.io/broker-crm/
-- The live demo is **browser-only by design** (data in localStorage, rule-based summary, no AI).
-  The API and the AI features run locally in "API mode" until Phase 3/4 make them safe to put online.
+- The live demo is **browser-only by design** (data in localStorage, rule-based summary, no AI, no
+  accounts). The full app (API, Postgres, AI, sign-in) runs on Azure and is open to anyone who signs in.
 
 ## How to work here
 
@@ -44,17 +44,22 @@ commits, the README, the UI and this file (e.g. `example.com` emails, "Example I
 - **The API key is used only on the server** (`server/index.ts` → `server/ai/model.ts`). Never give a
   secret a `VITE_` prefix: Vite builds those into the browser bundle. After a build, grep `dist/` to
   confirm no server code, prompts or `localhost:3001` ended up in it.
-- **The API has no sign-in yet.** It must not be exposed publicly until Phase 4, or at least a
-  temporary access check. CORS (`ALLOWED_ORIGINS`) is not authentication.
+- **Sign-in is required by the API** (Phase 4). Every procedure except `health` uses `signedIn` or
+  `managerOnly` in `server/router.ts`, and every lead read or change passes the user's `Scope`
+  (`server/users.ts`); `listLeads`/`getLead`/`changeLead`/`addNote` take it as a required argument so
+  a missed call site is a compile error. New procedures must do the same. CORS is not authentication.
+- **`.env.api.local` (git-ignored)** holds the app's `VITE_ENTRA_*` sign-in settings for
+  `npm run dev:api`. Not secrets, but kept out of the public repo.
 - **Protecting AI cost:**
-  - A daily limit shared by all AI features (`AI_DAILY_LIMIT`, default 50, table `ai_usage`) is
-    enforced atomically in Postgres.
+  - Each person has a daily allowance by role (`USER_DAILY_LIMITS` in `server/ai/service.ts`: visitor 5,
+    broker 20, manager 50; table `ai_user_usage`), under an overall daily limit (`AI_DAILY_LIMIT`,
+    default 50, table `ai_usage`). Both are taken in one transaction; a request refused by the
+    overall limit doesn't use up the person's allowance.
   - Caching:
     - summaries are saved per lead and reused until the lead's facts change (input hash);
     - pipeline questions are saved per question and day, so repeats are free;
     - email drafts are not cached ("Write another" makes a new one).
   - Requests use `effort: 'low'` with `max_tokens` 4000 and a 30 s timeout.
-  - Phase 4 makes the limit per user, and sign-in stops strangers from using it at all.
 - **Privacy:** the model never gets names, emails, phone numbers or addresses.
   - `server/ai/facts.ts` scrubs notes.
   - Emails use placeholders that the server fills in.
@@ -108,7 +113,12 @@ npm run build:server # API -> dist-server/index.js (plain JS; esbuild, npm packa
 npm run start:server # node dist-server/index.js: needs only `npm ci --omit=dev`
 ```
 
-API settings (all optional locally): `PORT`, `DATABASE_URL`, `DATABASE_SSL` (default on with the
+API sign-in settings (required): `ENTRA_TENANT_ID`, `ENTRA_API_CLIENT_ID`, `AUTH_MANAGERS`
+(comma-separated Entra object IDs). Without the first two the API refuses to start;
+`AUTH_DISABLED=true` runs as one local manager, local development only, refused when
+`NODE_ENV=production` (the Docker image sets it). The user's `.env` has all three.
+
+Other API settings (all optional locally): `PORT`, `DATABASE_URL`, `DATABASE_SSL` (default on with the
 certificate checked; `false` for a local Postgres without TLS; `sslmode`/`ssl` in the URL are removed, so this setting decides), `ALLOWED_ORIGINS`, `ANTHROPIC_API_KEY`,
 `AI_DAILY_LIMIT`, `BROKERAGE_NAME` (default "Example Insurance Brokers"). Deleting `server/.data`
 resets the local database to the sample leads. CI (`.github/workflows/deploy.yml`, Node 22) runs
@@ -116,7 +126,8 @@ resets the local database to the sample leads. CI (`.github/workflows/deploy.yml
 `.github/workflows/web-deploy.yml` deploys the API-mode app to Azure Static Web Apps (see Phase 3).
 `.github/workflows/api-image.yml` runs when server-side files change, and on manual runs:
 - tsc and the tests;
-- builds the Dockerfile, starts the image and checks `/health`;
+- builds the Dockerfile, starts the image (with placeholder Entra settings) and checks `/health` and
+  that `leads.list` without a token gets 401;
 - publishes `ghcr.io/ishaanhans/broker-crm-api` with the tags `latest` and `sha-<commit>`.
 
 It uses only `GITHUB_TOKEN`. The package is public (it took the public repo's visibility; anonymous
@@ -169,7 +180,10 @@ pulls checked 2026-12-16), so Container Apps can pull it without credentials. It
 
 - **Excel import:** tested against openpyxl files reshaped to Excel's layout, but not yet against a
   file saved by Excel itself. The user has Excel and was asked to try one.
-- The API has no authentication (Phase 4). The daily AI limit is global, not per user.
+- Visitors share one dataset, so one visitor sees another's changes. A manager can Reset demo data;
+  a nightly reset is an idea in the README.
+- No self-service account deletion; the owner deletes accounts by hand (PRIVACY.md says so).
+- `userFor` upserts the user on every request (one extra query). Fine at this size.
 - `dev:all` can't stop the app if the API crashes after it has started (tsx watch stays alive). The
   port-in-use case is handled: the API checks its port before opening the database.
 - The production JS bundle is about 680 kB (Recharts). Code-splitting would help, but nothing breaks.
@@ -182,7 +196,7 @@ pulls checked 2026-12-16), so Container Apps can pull it without credentials. It
   end-to-end tests.
 - Ideas from the README's "What I'd build next": renewal tracking for signed policies.
 
-## Phase 3: deploy to Azure (in progress: code ready, nothing created in Azure yet)
+## Phase 3: deploy to Azure (done)
 
 **Decision (2026-12-16): the user wants to spend $0**, not even Azure credit. Their university gives
 them Azure for Students (US$100 credit, 12 months, no card; the subscription is disabled rather than
@@ -238,12 +252,13 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
   - **Container app `broker-crm-api`:** 0.25 CPU, 0.5 GiB, 0 to 1 replicas, external HTTPS ingress
     to port 8080.
     - Startup and liveness probes on `/health`.
-    - Ingress allows only the owner's IP (rule `owner-ip`). Tested: another IP gets 403.
-    - The IP and the app's URL stay out of this public file; `az containerapp show` gives them.
+    - Until Phase 4, ingress allowed only the owner's IP (rule `owner-ip`). **Removed 2026-12-17**
+      once the API required sign-in; the API is now public and refuses unsigned requests.
+    - The app's URL stays out of this public file; `az containerapp show` gives it.
   - No API key, no Postgres, no `ALLOWED_ORIGINS` yet, so the AI is off and PGlite runs in the
     container.
   - The first cold start took ~32 s (image pull). Warm requests take ~0.1 s.
-- If the owner's IP changes, update the rule:
+- To lock the API to one IP again (an emergency switch):
   `az containerapp ingress access-restriction set -n broker-crm-api -g broker-crm --rule-name owner-ip --ip-address <ip>/32 --action Allow`.
 - **Frontend, 2026-12-16:** Static Web App `broker-crm-web`, Free tier, in eastasia (SWA isn't in
   australiaeast; the files are served from a global CDN anyway).
@@ -253,8 +268,7 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
     `SWA_CLI_DEPLOYMENT_TOKEN` comes from `az staticwebapp secrets list` and is never printed or saved.
   - The API's `ALLOWED_ORIGINS` is set to the SWA URL (CORS checked: other origins get no header).
   - Checked in headless Chrome: 120 leads from the API, "Connected to the API".
-  - The site itself is public (IP limits need the paid tier), but its API calls work only from the
-    owner's IP.
+  - The site is public; the API behind it needs sign-in.
 - **AI online, 2026-12-16:** the key is the Container Apps secret `anthropic-api-key`. The app's
   `ANTHROPIC_API_KEY` refers to it with `secretref:anthropic-api-key`, so no key appears in its
   settings. Tested with one real summary (LD-0001): ready, and it passed the checks.
@@ -320,8 +334,8 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
 - **Deploying the API:** the image workflow only publishes; it doesn't deploy. Azure reused a cached
   `:latest`, so always pin the commit's tag:
   `az containerapp update -n broker-crm-api -g broker-crm --image ghcr.io/ishaanhans/broker-crm-api:sha-<full commit sha>`.
-  Running on 2026-12-16: `sha-041d112…`, with `SECRET_VERSION=5`.
-- Next options: Phase 4 (Entra sign-in). Ask first.
+  Running on 2026-12-17: `sha-3d6ca88…`, with `SECRET_VERSION=5`. Deploy only commits that change
+  server code; the image is rebuilt when package files change too, with the same server code.
 - Always check that the selected subscription is Azure for Students before creating anything; the
   user's login can also see another subscription that must not be used.
 
@@ -338,14 +352,66 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
   not done. Migrations run on startup,
 which is fine for one replica; set max replicas to 1, or run migrations as a deploy step.
 
-## Phase 4: Microsoft sign-in
+## Phase 4: sign-in and roles (done 2026-12-17)
 
-- **Sign-in:** Microsoft Entra ID with MSAL in the React app. The API validates the access token (JWT
-  via Entra's JWKS) in the tRPC context and rejects unsigned requests.
-- **Brokers and roles:** map each signed-in user to a broker (a brokers table keyed by Entra object ID
-  or email), with roles manager (all leads) and broker (own leads).
-- **Per-broker access:**
-  - The server, not the UI, filters every procedure to the user's leads: list, move, notes, import,
-    and the AI summary, email and questions.
-  - The "Viewing as" selector becomes role-driven.
-- **AI limit:** the daily limit becomes per user.
+**Identity provider: Microsoft Entra External ID** (Auth0 was the fallback; both free at this size).
+- The university directory blocks app registrations (`allowedToCreateApps: false`) but allows
+  creating tenants, so the app lives in its own **External ID tenant** `brokercrmdemo.onmicrosoft.com`
+  ("Broker CRM Demo"), data location Australia, Go-Local off, Base tier (first 50,000 monthly users
+  free), linked to the Azure for Students subscription as `Microsoft.AzureActiveDirectory/ciamDirectories`
+  in resource group `broker-crm`. Tenant and client IDs are in `NOTES.local.md`.
+- **Created with the CLI, not the portal:** the subscription's region policy denies `Australia`/`Asia
+  Pacific` for `ciamDirectories` (it only exempts `global` and the old `b2cDirectories`). Location
+  `Global` with `countryCode: AU`, `isGoLocalTenant: false` and the full `.onmicrosoft.com` name
+  passed (checked first with `az deployment group validate` and the policy evaluator).
+- **Admins:** the user's university account (creator) and their personal account as a guest Global
+  Administrator (backup if the university account is disabled).
+- **CLI:** `az login --tenant brokercrmdemo.onmicrosoft.com --allow-no-subscriptions` to manage the
+  tenant (Graph). That makes it the CLI default: `az account set --subscription "Azure for Students"`
+  before any Azure resource work, and check the quotaId as always.
+- **Apps:** "Broker CRM API" (scope `access_as_user`, v2 tokens, identifier `api://<id>`) and "Broker CRM
+  Web" (SPA, PKCE, no secret; redirects: the SWA URL and `http://localhost:5173/`). Admin consent
+  granted. User flow "Broker CRM sign-up and sign-in": email one-time code, collects display name.
+  Created with Graph from a scratchpad script; Python here needs `cafile='/etc/ssl/cert.pem'`.
+- **Gotcha:** the tenant's admin addresses (the university account and the guest admin) can't sign in to the
+  app: Entra routes them to their home directory and shows a misleading `redirect_uri` error. The
+  user signs in to the app with a separate address (a Gmail `+` alias, in `NOTES.local.md`), which
+  is a manager via `AUTH_MANAGERS`.
+  To find an account's object ID: Graph `users?$filter=identities/any(i:i/issuerAssignedId eq
+  '<email, + as %2B>' and i/issuer eq 'mail')`.
+
+**Server:**
+- `server/auth.ts`: `jose` checks RS256 signature against
+  `https://<tid>.ciamlogin.com/<tid>/discovery/v2.0/keys`, issuer `https://<tid>.ciamlogin.com/<tid>/v2.0`,
+  audience = API client ID, `exp`, `scp` contains `access_as_user`, `oid` is a GUID.
+- `server/users.ts`: table `users` (oid, display name, role manager/broker/visitor, broker name, created;
+  no email). First sign-in = visitor; `AUTH_MANAGERS` are made managers on every sign-in. Managers
+  see and edit roles on the Users page (`users.list`, `users.setRole`; can't change their own role).
+- Scope: managers and visitors reach all leads; brokers only `leads.broker = their broker`; others'
+  leads are NOT_FOUND, checked on the locked row. Reassign, import, reset and user management are
+  manager-only. A broker's `create` and `ai.ask` are forced to their own broker.
+- Tests (`server/auth.test.ts`, helper `server/testing.ts`) sign real tokens with a local key.
+
+**Frontend:** `src/lib/auth.ts` (MSAL, redirect, sessionStorage; loaded lazily, so the Pages demo
+never downloads it), `src/views/SignIn.tsx`, `src/views/Users.tsx`; the store has `me`, `can`
+(permissions) and `signOut`. API builds without `VITE_ENTRA_*` don't sign in (for `AUTH_DISABLED`).
+
+**Azure (2026-12-17):** the API has `ENTRA_TENANT_ID`, `ENTRA_API_CLIENT_ID`, `AUTH_MANAGERS`; GitHub
+variables `ENTRA_AUTHORITY`, `ENTRA_CLIENT_ID`, `ENTRA_API_SCOPE` feed `web-deploy.yml`, which fails
+without them. **Deploy order for auth changes:** API first, then the frontend; the other way round
+the old API's CORS refuses the `authorization` header. Tested from a phone on mobile data: sign-up,
+visitor limits and the 5-a-day AI allowance work.
+
+## When Azure for Students ends
+
+- It ends when the US$100 credit runs out or after 12 months. The subscription is **disabled, not
+  billed**, and can be renewed each year while the user is a student.
+- **Stops:** the Container Apps API and the Static Web App (and anything else in the subscription).
+  Disabled subscriptions' resources are kept for a limited time, then deleted.
+- **Survives:** the GitHub Pages demo, the GHCR image, the Neon data (separate account) and the code.
+- **External ID tenant:** it's linked to this subscription for billing. What happens to sign-in when
+  the subscription is disabled isn't documented; check then. Auth0 (no card, 25,000 users) is the
+  fallback: only the issuer, key address and audience in `server/auth.ts` and the MSAL settings change.
+- **Options:** upgrade to pay-as-you-go (needs a card; usage would likely stay within free grants), or
+  move the API to another host and sign-in to Auth0.
+- About a month before the end date, check the remaining credit (Azure portal → Subscriptions).

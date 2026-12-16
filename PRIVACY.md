@@ -3,9 +3,11 @@
 How Broker CRM handles client data, what it sends to the Claude API, and how that lines up with
 Australia's Privacy Act 1988 and the Australian Privacy Principles (APPs).
 
-**This is a portfolio project. All of its data is generated and fictional**: names, businesses,
+**This is a portfolio project. All of its lead data is generated and fictional**: names, businesses,
 `example.com` emails and phone numbers. Don't enter real personal information into the demo. The
-app says so wherever data can be added. This document is an engineering review, not legal advice.
+app says so wherever data can be added. The one exception is **accounts**: people who sign in to
+the Azure version are real, so their sign-in details are real personal information (see
+[Accounts](#accounts-azure-version)). This document is an engineering review, not legal advice.
 
 ## Where data lives
 
@@ -13,10 +15,33 @@ app says so wherever data can be added. This document is an engineering review, 
 |---|---|---|
 | Live demo (GitHub Pages) | In your own browser (localStorage). Nothing is sent anywhere, and there's no AI. | Only you, in that browser |
 | Local API mode | PGlite (Postgres) in `server/.data` on your machine | Only you |
-| Azure (Phase 3) | Neon serverless Postgres on AWS in Sydney (free plan), reached over TLS with the certificate checked. The API runs on Azure Container Apps, Australia East. The frontend on Azure Static Web Apps holds only the app's files, no lead data. | Only the owner's IP address, until Microsoft sign-in (Phase 4) |
+| Azure | Neon serverless Postgres on AWS in Sydney (free plan), reached over TLS with the certificate checked. The API runs on Azure Container Apps, Australia East. The frontend on Azure Static Web Apps holds only the app's files, no lead data. | Anyone who signs in. Every request except a health check needs a valid Microsoft Entra token, and what each person reaches depends on their role (below) |
 
 The Claude API key exists only on the server: in a git-ignored `.env` locally, or as an encrypted
 Container Apps secret on Azure. It is never in the browser bundle, the repo or CI.
+
+## Accounts (Azure version)
+
+Signing in uses **Microsoft Entra External ID**, in a tenant whose data location is **Australia**.
+An account is created with an email address and a one-time code; there are no passwords.
+
+| What | Where | Why | Who can see it |
+|---|---|---|---|
+| Email address and display name | Microsoft Entra (Australia) | To send the one-time code and identify the account | The tenant's administrators |
+| Entra object ID, display name, role, linked broker name (brokers only), date joined | The app's database (Neon, Sydney) | To decide what the person may do | Managers, on the Users page |
+| AI requests per day | The app's database | Each person's daily AI allowance | Not shown to anyone |
+
+- **The app's database never stores email addresses.** The browser keeps its sign-in tokens in
+  the tab's session storage, which is cleared when the tab closes.
+- **Account details are never sent to Claude.** The AI features receive the same lead facts as
+  before, whoever asks.
+- **Roles are enforced on the server.** A broker can only reach their own leads; only managers can
+  import, reset, reassign or see other users. New accounts are visitors.
+- **Retention and deletion:** accounts are kept until deleted. To have yours removed, contact the
+  owner through the GitHub profile linked from the repository; the owner deletes the Entra account
+  and the app's record. Self-service deletion and removing inactive accounts are planned, not built.
+- **The owner's own admin accounts** for the tenant are separate from app accounts and can't sign
+  in to the app.
 
 ## What is sent to Claude
 
@@ -40,7 +65,8 @@ health or other sensitive details written in words. See "Before real use" below.
 **Other safeguards:**
 - Every answer is checked before it's shown. Amounts, days and staff counts must match the lead's
   data, and email drafts can't invent contact details.
-- AI use is capped per day across everyone (`AI_DAILY_LIMIT`).
+- AI use is capped per person per day by role (visitor 5, broker 20, manager 50) and across
+  everyone (`AI_DAILY_LIMIT`).
 - Summaries and pipeline questions are cached, so repeats don't send data again.
 - On failure, the server logs only the error code or which check failed, never the content.
 
@@ -99,8 +125,9 @@ Check the current OAIC guidance before relying on it.
 - **APP 11 (security):**
   - The key stays on the server, and connections use TLS: HTTPS, plus a checked certificate for
     Postgres.
-  - Access is limited to one IP address today. Microsoft Entra sign-in comes in Phase 4.
-  - Retention of the app's own data still needs a policy (below).
+  - Every request needs a Microsoft Entra sign-in token, checked on the server, and roles limit
+    brokers to their own leads.
+  - Retention of the app's own data, including accounts, still needs a policy (below).
 - **Small business exemption:** businesses with annual turnover of $3 million or less are mostly
   exempt from the Act, with exceptions (for example, those holding health information). Check
   this for the brokerage concerned, but following the APPs is good practice either way.
@@ -118,8 +145,9 @@ would:
    wording.
 3. **Do a privacy impact assessment**, and update the privacy policy and client notices (APPs 1,
    5 and 8). Accept Anthropic's Data Processing Addendum and keep it on file.
-4. **Sign-in and per-broker access (Phase 4):** every request tied to a user, brokers limited to
-   their own leads, and AI limits per user.
+4. **Harden accounts:** sign-in, per-broker access and per-user AI limits are in place. Real use
+   would add multi-factor authentication for staff, invite-only accounts instead of open sign-up,
+   and prompt removal of people who leave.
 5. **Database on a paid plan, with a data policy.** The database is already managed Postgres in
    Australia (Neon, Sydney). The free plan keeps only 6 hours of restore history, so real use needs
    a paid plan with backups, or Azure Database for PostgreSQL. It also needs a retention period for
