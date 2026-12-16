@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Lead } from '../shared/types';
 import { openDatabase, type Database } from './db/client';
-import { aiQuestions, aiUsage } from './db/schema';
+import { aiQuestions, aiUsage, aiUserUsage } from './db/schema';
+import { makeUser } from './testing';
+import type { User } from './users';
 import type { LeadFacts } from './ai/facts';
 import { leadFacts, scrub } from './ai/facts';
 import type { AiConfig } from './ai/service';
@@ -70,10 +72,12 @@ const goodAnswer = (facts: LeadFacts): ModelResult<AiSummary> => ({
   },
 });
 
-const api = (ai: AiConfig = { model: fake, dailyLimit: 5 }) => appRouter.createCaller({ db: database.db, now: () => today, ai });
+let manager: User;
+const api = (ai: AiConfig = { model: fake, dailyLimit: 5 }, user: User = manager) => appRouter.createCaller({ db: database.db, now: () => today, ai, user });
 
 beforeAll(async () => {
   database = await openDatabase();
+  manager = await makeUser(database.db, 'manager');
 });
 afterAll(() => database.close());
 beforeEach(async () => {
@@ -84,7 +88,8 @@ beforeEach(async () => {
   queryReply = query();
   await database.db.delete(aiQuestions);
   await api().leads.reset();
-  await database.db.delete(aiUsage); // each test starts with a fresh daily allowance
+  await database.db.delete(aiUsage); // each test starts with fresh daily allowances
+  await database.db.delete(aiUserUsage);
 });
 
 const firstLead = async (status: Lead['status']) => (await api().leads.list()).find((l) => l.status === status)!;

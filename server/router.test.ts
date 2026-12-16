@@ -4,14 +4,18 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { generateSampleLeads } from '../shared/sampleLeads';
 import { openDatabase, type Database } from './db/client';
 import { appRouter } from './router';
+import { makeUser } from './testing';
+import type { User } from './users';
 
 // Each run uses a fresh in-memory Postgres (PGlite) with the real migrations applied.
 const today = new Date(2027, 2, 1); // 1 Mar 2027
 let database: Database;
-const api = () => appRouter.createCaller({ db: database.db, now: () => today });
+let manager: User;
+const api = () => appRouter.createCaller({ db: database.db, now: () => today, user: manager });
 
 beforeAll(async () => {
   database = await openDatabase();
+  manager = await makeUser(database.db, 'manager');
 });
 afterAll(() => database.close());
 beforeEach(async () => {

@@ -69,11 +69,22 @@ jobs:
           cache-to: type=gha,mode=max
 
       # Starts it as Azure would (no DATABASE_URL: PGlite inside the container) and checks it answers.
-      - name: Check the image starts and answers /health
+      # Placeholder sign-in settings: the image refuses to start without them. /health needs no
+      # token; everything else must answer 401 without one.
+      - name: Check the image starts, answers /health and refuses requests without sign-in
         run: |
-          docker run -d --name api -p 8080:8080 broker-crm-api:test
+          docker run -d --name api -p 8080:8080 \
+            -e ENTRA_TENANT_ID=00000000-0000-0000-0000-000000000000 \
+            -e ENTRA_API_CLIENT_ID=00000000-0000-0000-0000-000000000000 \
+            broker-crm-api:test
           for i in $(seq 1 30); do
-            if curl -sf http://localhost:8080/health; then echo; docker logs api; exit 0; fi
+            if curl -sf http://localhost:8080/health; then
+              echo
+              status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/leads.list)
+              docker logs api
+              [ "$status" = 401 ] || { echo "Expected 401 from leads.list without a token, got $status"; exit 1; }
+              exit 0
+            fi
             sleep 1
           done
           docker logs api

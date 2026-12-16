@@ -8,7 +8,13 @@
  * - DATABASE_SSL: "false" turns off TLS for DATABASE_URL (a local Postgres without TLS). Default: on, certificate checked.
  * - ALLOWED_ORIGINS: comma-separated sites allowed to call the API from a browser. Default: the Vite dev server.
  * - ANTHROPIC_API_KEY: turns on the AI summary and email draft (Claude Haiku 5.5). Locally it is read from .env, which git ignores.
- * - AI_DAILY_LIMIT: the most AI requests per day, across everyone. Default 50.
+ * - AI_DAILY_LIMIT: the most AI requests per day, across everyone. Default 50. Each person also has
+ *   their own daily allowance by role (USER_DAILY_LIMITS in ai/service.ts).
+ * - ENTRA_TENANT_ID, ENTRA_API_CLIENT_ID: the External ID tenant and the API's app registration.
+ *   Required: every request then needs a valid sign-in token. Neither is a secret.
+ * - AUTH_MANAGERS: comma-separated Entra object IDs of the people who are managers.
+ * - AUTH_DISABLED: "true" runs without sign-in, everyone acting as one local manager. For local
+ *   development only: refused when NODE_ENV is "production".
  * - BROKERAGE_NAME: the brokerage named in AI email drafts. Default "Example Insurance Brokers".
  */
 import Anthropic from '@anthropic-ai/sdk';
@@ -17,7 +23,8 @@ import { fileURLToPath } from 'node:url';
 import { generateSampleLeads } from '../shared/sampleLeads';
 import { openDatabase } from './db/client';
 import { countLeads, replaceLeads } from './leads';
-import { createApiServer } from './app';
+import { createApiServer, type AuthSettings } from './app';
+import { entraVerifier } from './auth';
 import type { AiConfig } from './ai/service';
 import { AI_MODEL, claudeModel } from './ai/model';
 
@@ -31,6 +38,29 @@ try {
 const port = Number(process.env.PORT ?? 3001);
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? 'http://localhost:5173').split(',').map((o) => o.trim());
 const dataDir = fileURLToPath(new URL('./.data', import.meta.url));
+
+/** Sign-in settings. Missing settings stop the server rather than leave the API open. */
+function authSettings(): AuthSettings {
+  const tenantId = process.env.ENTRA_TENANT_ID?.trim();
+  const apiClientId = process.env.ENTRA_API_CLIENT_ID?.trim();
+  if (process.env.AUTH_DISABLED?.trim().toLowerCase() === 'true') {
+    if (process.env.NODE_ENV === 'production') {
+      console.error('AUTH_DISABLED is not allowed in production. Set ENTRA_TENANT_ID and ENTRA_API_CLIENT_ID instead.');
+      process.exit(1);
+    }
+    console.warn('Sign-in is OFF (AUTH_DISABLED=true): every request acts as a local manager. Local development only.');
+    return { disabled: true };
+  }
+  if (!tenantId || !apiClientId) {
+    console.error('Sign-in is not configured: set ENTRA_TENANT_ID and ENTRA_API_CLIENT_ID (or AUTH_DISABLED=true for local development).');
+    process.exit(1);
+  }
+  const managers = new Set((process.env.AUTH_MANAGERS ?? '').split(',').map((m) => m.trim().toLowerCase()).filter(Boolean));
+  console.log(`Sign-in on (Entra External ID), ${managers.size} manager${managers.size === 1 ? '' : 's'} set.`);
+  return { verify: entraVerifier(tenantId, apiClientId), managers };
+}
+
+const auth = authSettings();
 
 /** Stops with a clear message if the port is taken, e.g. by an API server already running. */
 function portTaken(e: NodeJS.ErrnoException): never {
@@ -69,7 +99,7 @@ const ai: AiConfig = {
 };
 console.log(hasKey ? `AI features on (${AI_MODEL}, up to ${ai.dailyLimit} requests a day).` : 'AI features off: no ANTHROPIC_API_KEY in .env.');
 
-const server = createApiServer({ db, allowedOrigins, ai });
+const server = createApiServer({ db, allowedOrigins, ai, auth });
 
 server.once('error', portTaken);
 server.listen(port, () => {

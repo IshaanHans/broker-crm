@@ -8,6 +8,20 @@ import type { AppRouter } from '../../server/router';
 
 export type Api = ReturnType<typeof createApi>;
 
-export function createApi(url: string) {
-  return createTRPCClient<AppRouter>({ links: [httpLink({ url })] });
+/**
+ * `getToken` returns the signed-in user's access token (or null when signed out); it is sent
+ * as `Authorization: Bearer …` with every request.
+ */
+export function createApi(url: string, getToken?: () => Promise<string | null>) {
+  return createTRPCClient<AppRouter>({
+    links: [
+      httpLink({
+        url,
+        headers: async () => {
+          const token = await getToken?.();
+          return token ? { Authorization: `Bearer ${token}` } : {};
+        },
+      }),
+    ],
+  });
 }

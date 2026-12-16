@@ -10,7 +10,8 @@ import { toISODate } from '../../shared/dates';
 import type { Lead } from '../../shared/types';
 import type { Db } from '../db/client';
 import { listLeads } from '../leads';
-import { aiQuestions, aiSummaries, aiUsage } from '../db/schema';
+import { aiQuestions, aiSummaries, aiUsage, aiUserUsage } from '../db/schema';
+import type { Role, Scope, User } from '../users';
 import { checkEmail, fillEmail, type AiEmail } from './email';
 import { leadFacts, type LeadFacts } from './facts';
 import type { AiModel, ModelResult } from './model';
@@ -34,6 +35,8 @@ export interface AiConfig {
   model: AiModel | null;
   /** The most AI requests allowed per day, across everyone and every feature. */
   dailyLimit: number;
+  /** The most AI requests each person may make per day, by role. Default: USER_DAILY_LIMITS. */
+  userLimits?: Record<Role, number>;
   /** The brokerage named in email drafts; filled in by the server, never sent to the model. */
   brokerageName?: string;
 }
@@ -54,30 +57,68 @@ export type AiAnswerResult =
 
 export type AiEmailResult = { status: 'ready'; email: AiEmail; model: string } | Unavailable;
 
+/** Each person's own daily AI allowance, on top of the overall daily limit. */
+export const USER_DAILY_LIMITS: Record<Role, number> = { manager: 50, broker: 20, visitor: 5 };
+
 const unavailable = (reason: Unavailable['reason'], message: string): Unavailable => ({ status: 'unavailable', reason, message });
 
-/** Takes one request from today's allowance; false if the limit is already reached. */
-async function takeFromDailyLimit(db: Db, today: string, limit: number): Promise<boolean> {
-  if (limit <= 0) return false;
-  const rows = await db
-    .insert(aiUsage)
-    .values({ day: today, requests: 1 })
-    .onConflictDoUpdate({ target: aiUsage.day, set: { requests: sql`${aiUsage.requests} + 1` }, setWhere: sql`${aiUsage.requests} < ${limit}` })
-    .returning({ requests: aiUsage.requests });
-  return rows.length > 0;
+class LimitReached extends Error {
+  constructor(readonly which: 'user' | 'overall') {
+    super(which);
+  }
+}
+
+/**
+ * Takes one request from the person's allowance and from the overall one, in one transaction:
+ * both are counted or neither is. Each count only goes up while it's under its limit, so two
+ * requests at once can't both take the last one.
+ */
+async function takeFromDailyLimits(db: Db, today: string, user: User, userLimit: number, overallLimit: number): Promise<'ok' | 'user' | 'overall'> {
+  if (userLimit <= 0) return 'user';
+  if (overallLimit <= 0) return 'overall';
+  try {
+    await db.transaction(async (tx) => {
+      const mine = await tx
+        .insert(aiUserUsage)
+        .values({ userId: user.id, day: today, requests: 1 })
+        .onConflictDoUpdate({
+          target: [aiUserUsage.userId, aiUserUsage.day],
+          set: { requests: sql`${aiUserUsage.requests} + 1` },
+          setWhere: sql`${aiUserUsage.requests} < ${userLimit}`,
+        })
+        .returning({ requests: aiUserUsage.requests });
+      if (!mine.length) throw new LimitReached('user');
+      const all = await tx
+        .insert(aiUsage)
+        .values({ day: today, requests: 1 })
+        .onConflictDoUpdate({ target: aiUsage.day, set: { requests: sql`${aiUsage.requests} + 1` }, setWhere: sql`${aiUsage.requests} < ${overallLimit}` })
+        .returning({ requests: aiUsage.requests });
+      if (!all.length) throw new LimitReached('overall'); // rolls back the person's count too
+    });
+    return 'ok';
+  } catch (e) {
+    if (e instanceof LimitReached) return e.which;
+    throw e;
+  }
 }
 
 /** The steps every feature shares: daily limit, the model call, error handling and the checks. */
 async function runModel<T>(
   db: Db,
   ai: AiConfig & { model: AiModel },
+  user: User,
   now: Date,
   what: { name: string; about: string },
   call: () => Promise<ModelResult<T>>,
   check: (output: T) => string[],
 ): Promise<{ ok: true; output: T } | { ok: false; result: Unavailable }> {
-  if (!(await takeFromDailyLimit(db, toISODate(now), ai.dailyLimit))) {
-    return { ok: false, result: unavailable('daily_limit', `Today's limit of ${ai.dailyLimit} AI requests has been reached. It resets tomorrow.`) };
+  const userLimit = (ai.userLimits ?? USER_DAILY_LIMITS)[user.role];
+  const taken = await takeFromDailyLimits(db, toISODate(now), user, userLimit, ai.dailyLimit);
+  if (taken === 'user') {
+    return { ok: false, result: unavailable('daily_limit', `You've used your ${userLimit} AI requests for today. They reset tomorrow.`) };
+  }
+  if (taken === 'overall') {
+    return { ok: false, result: unavailable('daily_limit', `Today's limit of ${ai.dailyLimit} AI requests for the whole app has been reached. It resets tomorrow.`) };
   }
   let output: T;
   try {
@@ -101,7 +142,7 @@ async function runModel<T>(
 
 const turnedOff = (feature: string) => unavailable('not_configured', `AI ${feature} are turned off: the server has no API key.`);
 
-export async function aiSummaryFor(db: Db, ai: AiConfig, lead: Lead, now: Date, generate: boolean): Promise<AiSummaryResult> {
+export async function aiSummaryFor(db: Db, ai: AiConfig, user: User, lead: Lead, now: Date, generate: boolean): Promise<AiSummaryResult> {
   const model = ai.model;
   if (!model) return turnedOff('summaries');
   const facts = leadFacts(lead, now);
@@ -116,7 +157,7 @@ export async function aiSummaryFor(db: Db, ai: AiConfig, lead: Lead, now: Date, 
   }
   if (!generate) return { status: 'none' };
 
-  const run = await runModel(db, { ...ai, model }, now, { name: 'summary', about: lead.id }, () => model.summary(facts), (out) => checkSummary(out, facts));
+  const run = await runModel(db, { ...ai, model }, user, now, { name: 'summary', about: lead.id }, () => model.summary(facts), (out) => checkSummary(out, facts));
   if (!run.ok) return run.result;
 
   const output = run.output;
@@ -129,11 +170,11 @@ export async function aiSummaryFor(db: Db, ai: AiConfig, lead: Lead, now: Date, 
 }
 
 /** A fresh follow-up email draft, with the real names filled in after the checks pass. */
-export async function draftEmailFor(db: Db, ai: AiConfig, lead: Lead, now: Date): Promise<AiEmailResult> {
+export async function draftEmailFor(db: Db, ai: AiConfig, user: User, lead: Lead, now: Date): Promise<AiEmailResult> {
   const model = ai.model;
   if (!model) return turnedOff('email drafts');
   const facts: LeadFacts = leadFacts(lead, now);
-  const run = await runModel(db, { ...ai, model }, now, { name: 'email draft', about: lead.id }, () => model.email(facts), (out) => checkEmail(out, facts));
+  const run = await runModel(db, { ...ai, model }, user, now, { name: 'email draft', about: lead.id }, () => model.email(facts), (out) => checkEmail(out, facts));
   if (!run.ok) return run.result;
   return { status: 'ready', email: fillEmail(run.output, lead, ai.brokerageName), model: model.id };
 }
@@ -141,13 +182,15 @@ export async function draftEmailFor(db: Db, ai: AiConfig, lead: Lead, now: Date)
 /**
  * Answers a question about the pipeline. Claude turns the question into a query (saved, so the
  * same question asked again on the same day is free); the server runs it on the current data.
- * `broker` limits the answer to one broker's leads, as in their view of the app.
+ * `broker` limits the answer to one broker's leads, as in their view of the app. A broker always
+ * gets their own leads only, whatever `broker` says: the scope is applied before the query runs.
  */
-export async function askPipeline(db: Db, ai: AiConfig, question: string, broker: string | null, now: Date): Promise<AiAnswerResult> {
+export async function askPipeline(db: Db, ai: AiConfig, user: User, scope: Scope, question: string, requested: string | null, now: Date): Promise<AiAnswerResult> {
   const model = ai.model;
   if (!model) return turnedOff('questions');
+  const broker = scope.all ? requested : scope.broker;
   const text = question.trim().replace(/\s+/g, ' ').slice(0, MAX_QUESTION_LENGTH);
-  const leads = await listLeads(db);
+  const leads = await listLeads(db, scope);
   const today = toISODate(now);
   const input = questionInput(text, today, leads);
   // Relative dates ("this month") depend on today, so a saved query is reused only on the same day.
@@ -163,7 +206,7 @@ export async function askPipeline(db: Db, ai: AiConfig, question: string, broker
     query = parsed.data;
     cached = true;
   } else {
-    const run = await runModel(db, { ...ai, model }, now, { name: 'answer', about: `"${text}"` }, () => model.question(input), (q) => checkQuery(q, input));
+    const run = await runModel(db, { ...ai, model }, user, now, { name: 'answer', about: `"${text}"` }, () => model.question(input), (q) => checkQuery(q, input));
     if (!run.ok) return run.result;
     query = run.output;
     await db
