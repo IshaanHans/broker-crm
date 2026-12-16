@@ -3,6 +3,7 @@ import { parseLeadsCsv } from '../shared/csv';
 import { generateSampleLeads } from '../shared/sampleLeads';
 import { toISODate } from './lib/metrics';
 import { createApi, type Api } from './lib/api';
+import type { Auth } from './lib/auth';
 import { moveLead, newLead, nextLeadId, reassignLead, type ChangeResult, type MoveInput, type NewLeadInput } from '../shared/leadOps';
 import type { Activity, Lead, Viewer } from './types';
 import type { AiAnswerResult, AiEmailResult, AiSummaryResult } from '../server/ai/service';
@@ -13,7 +14,7 @@ import type { AiAnswerResult, AiEmailResult, AiSummaryResult } from '../server/a
  * - api: on the server at VITE_API_URL (`npm run dev:api`), shared by everyone using it.
  * Components don't need to know which: they call the same store actions either way.
  */
-const API_URL: string | undefined = import.meta.env.VITE_API_URL || undefined;
+export const API_URL: string | undefined = import.meta.env.VITE_API_URL || undefined;
 
 // v2: the sample data changed, so changes saved against the old data are not loaded.
 const STORAGE_KEY = 'broker-crm-demo:v2';
@@ -104,6 +105,28 @@ export function load(): State {
 
 export type SyncStatus = { mode: 'local' } | { mode: 'api'; state: 'loading' | 'ready' | 'error'; error?: string };
 
+/** The signed-in user (API mode), as the server sees them. */
+export type Me = Awaited<ReturnType<Api['me']['query']>>;
+export type AppUser = Awaited<ReturnType<Api['users']['list']['query']>>[number];
+
+/** What the current user may do. The server enforces the same rules; this only hides what would be refused. */
+export interface Permissions {
+  reassign: boolean;
+  importLeads: boolean;
+  reset: boolean;
+  manageUsers: boolean;
+  /** False for a broker: they always see their own leads. */
+  switchView: boolean;
+}
+
+const EVERYTHING: Permissions = { reassign: true, importLeads: true, reset: true, manageUsers: false, switchView: true };
+
+function permissionsFor(me: Me | null, api: boolean): Permissions {
+  if (!api) return EVERYTHING; // the browser-only demo: one person, their own browser
+  const manager = me?.role === 'manager';
+  return { reassign: manager, importLeads: manager, reset: manager, manageUsers: manager, switchView: me?.role !== 'broker' };
+}
+
 interface Store extends State {
   brokers: string[];
   /** Leads visible to the current viewer (all for management, own leads for a broker). */
@@ -123,6 +146,16 @@ interface Store extends State {
   reset: () => Promise<void>;
   /** API mode: load the leads from the server again. */
   reload: () => Promise<void>;
+  /** API mode: who is signed in (null until loaded, and in the browser-only demo). */
+  me: Me | null;
+  can: Permissions;
+  /** API mode with sign-in: signs out of this app. */
+  signOut: (() => Promise<void>) | null;
+  /** Managers: everyone who has signed in, and changing their roles. */
+  users: {
+    list: () => Promise<AppUser[]>;
+    setRole: (id: string, role: AppUser['role'], broker?: string) => Promise<Omit<AppUser, 'createdAt'>>;
+  } | null;
   /** API mode only (null in the browser-only demo): AI features, run on the server. */
   ai: {
     saved: (id: string) => Promise<AiSummaryResult>;
@@ -137,8 +170,9 @@ const Ctx = createContext<Store | null>(null);
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function StoreProvider({ children, apiUrl = API_URL }: { children: ReactNode; apiUrl?: string }) {
-  const api = useRef<Api | null>(apiUrl ? createApi(apiUrl) : null).current;
+export function StoreProvider({ children, apiUrl = API_URL, auth = null }: { children: ReactNode; apiUrl?: string; auth?: Auth | null }) {
+  const api = useRef<Api | null>(apiUrl ? createApi(apiUrl, auth?.getToken) : null).current;
+  const [me, setMe] = useState<Me | null>(null);
   // In API mode the leads come from the server, so start empty and load them.
   const [state, dispatch] = useReducer(reducer, undefined, (): State => (api ? { leads: [], viewer: 'all' } : load()));
   const [sync, setSync] = useState<SyncStatus>(api ? { mode: 'api', state: 'loading' } : { mode: 'local' });
@@ -147,12 +181,21 @@ export function StoreProvider({ children, apiUrl = API_URL }: { children: ReactN
   const reload = useCallback(async () => {
     if (!api) return;
     try {
-      dispatch({ type: 'sync', leads: await api.leads.list.query() });
+      const [who, leads] = await Promise.all([api.me.query(), api.leads.list.query()]);
+      setMe(who);
+      dispatch({ type: 'sync', leads });
+      // A broker always works in their own view.
+      if (who.role === 'broker' && who.broker) dispatch({ type: 'viewer', viewer: who.broker });
       setSync({ mode: 'api', state: 'ready' });
     } catch (e) {
+      // Signed out on the server (e.g. the session ended): sign in again rather than show an error.
+      if (auth && e instanceof Error && 'data' in e && (e as { data?: { code?: string } }).data?.code === 'UNAUTHORIZED') {
+        await auth.signIn();
+        return;
+      }
       setSync({ mode: 'api', state: 'error', error: message(e) });
     }
-  }, [api]);
+  }, [api, auth]);
 
   useEffect(() => {
     void reload();
@@ -189,15 +232,29 @@ export function StoreProvider({ children, apiUrl = API_URL }: { children: ReactN
 
   const value = useMemo<Store>(() => {
     const brokers = [...new Set(state.leads.map((l) => l.broker))].sort();
+    const can = permissionsFor(me, !!api);
     return {
       ...state,
+      me,
+      can,
+      signOut: auth ? auth.signOut : null,
+      users:
+        api && can.manageUsers
+          ? {
+              list: () => api.users.list.query(),
+              setRole: (id, role, broker) =>
+                api.users.setRole.mutate(role === 'broker' ? { id, role, broker: broker ?? '' } : { id, role }),
+            }
+          : null,
       brokers,
       visibleLeads: state.viewer === 'all' ? state.leads : state.leads.filter((l) => l.broker === state.viewer),
       today: new Date(),
       sync,
       notice,
       dismissNotice: () => setNotice(null),
-      setViewer: (viewer) => dispatch({ type: 'viewer', viewer }),
+      setViewer: (viewer) => {
+        if (can.switchView) dispatch({ type: 'viewer', viewer });
+      },
       move: (id, input) => save({ type: 'move', id, ...input }, (a) => a.leads.move.mutate({ id, ...input } as Parameters<Api['leads']['move']['mutate']>[0])),
       reassign: (id, broker) => save({ type: 'reassign', id, broker }, (a) => a.leads.reassign.mutate({ id, broker })),
       addNote: (id, text) => save({ type: 'note', id, text }, (a) => a.leads.addNote.mutate({ id, text })),
@@ -242,7 +299,7 @@ export function StoreProvider({ children, apiUrl = API_URL }: { children: ReactN
           }
         : null,
     };
-  }, [state, sync, notice, api, save, reload]);
+  }, [state, sync, notice, api, save, reload, me, auth]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

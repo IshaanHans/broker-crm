@@ -105,6 +105,7 @@ const ICONS: Record<string, string> = {
   pipeline: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v6h-4z',
   leads: 'M4 6h16M4 12h16M4 18h10',
   brokers: 'M16 11a3 3 0 100-6 3 3 0 000 6zM8 11a3 3 0 100-6 3 3 0 000 6zM2 20c0-3 3-5 6-5s6 2 6 5M14 15c3 0 8 1 8 5',
+  users: 'M12 3l7 3v5c0 4.5-3 7.7-7 10-4-2.3-7-5.5-7-10V6l7-3zM9.5 12l1.8 1.8 3.4-3.6',
   x: 'M6 6l12 12M18 6L6 18',
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-4.3-4.3',
   plus: 'M12 5v14M5 12h14',

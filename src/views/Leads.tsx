@@ -12,7 +12,7 @@ import { leadsToCsv, parseLeadsCsv, readLeadsFile, type CsvImportResult } from '
 type SortKey = 'clientName' | 'industry' | 'state' | 'broker' | 'status' | 'premium' | 'createdDate' | 'days';
 
 export function Leads({ route }: { route: Route }) {
-  const { visibleLeads, viewer, brokers, today } = useStore();
+  const { visibleLeads, viewer, brokers, today, can } = useStore();
   const { openLead } = useLeadActions();
   const p = route.params;
   const [query, setQuery] = useState('');
@@ -91,9 +91,11 @@ export function Leads({ route }: { route: Route }) {
             <button className="btn btn-ghost" onClick={() => exportCsv(rows)}>
               <Icon name="download" /> Export CSV
             </button>
-            <button className="btn btn-ghost" onClick={() => setImporting(true)}>
-              <Icon name="upload" /> Import
-            </button>
+            {can.importLeads && (
+              <button className="btn btn-ghost" onClick={() => setImporting(true)}>
+                <Icon name="upload" /> Import
+              </button>
+            )}
             <button className="btn btn-primary" onClick={() => setAdding(true)}>
               <Icon name="plus" /> New lead
             </button>
@@ -316,7 +318,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
 const STATES = ['ACT', 'NSW', 'NT', 'QLD', 'SA', 'TAS', 'VIC', 'WA'];
 
 function NewLeadDialog({ onClose }: { onClose: () => void }) {
-  const { brokers, viewer, createLead, leads } = useStore();
+  const { brokers, viewer, createLead, leads, can } = useStore();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const { openLead } = useLeadActions();
@@ -365,7 +367,7 @@ function NewLeadDialog({ onClose }: { onClose: () => void }) {
         <Input label="City" value={form.city} onChange={set('city')} required />
         <Select label="State" value={form.state} onChange={set('state')} options={STATES} />
         <Select label="Industry" value={form.industry} onChange={set('industry')} options={industries} />
-        <Select label="Broker" value={form.broker} onChange={set('broker')} options={brokers} />
+        <Select label="Broker" value={form.broker} onChange={set('broker')} options={brokers} disabled={!can.switchView} />
         <Input label="Annual revenue (AUD)" inputMode="numeric" value={form.annualRevenue} onChange={set('annualRevenue')} />
         <Input label="Employees" inputMode="numeric" value={form.employees} onChange={set('employees')} />
         <p className="col-span-2 text-xs text-muted">Use fictional details only. Don&rsquo;t enter a real client. New leads start as Cold. Insurance type and premium are captured when you send a quote ({INSURANCE_TYPES.length} cover types available).</p>

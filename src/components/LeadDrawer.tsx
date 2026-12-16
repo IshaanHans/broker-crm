@@ -31,7 +31,7 @@ function nextStep(lead: Lead, days: number): string {
 }
 
 export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void }) {
-  const { brokers, reassign, addNote, today, ai } = useStore();
+  const { brokers, reassign, addNote, today, ai, can } = useStore();
   const { requestMove } = useLeadActions();
   const [note, setNote] = useState('');
   const [drafting, setDrafting] = useState(false);
@@ -169,16 +169,22 @@ export function LeadDrawer({ lead, onClose }: { lead: Lead; onClose: () => void 
           <Section title="Broker">
             <div className="flex items-center gap-3">
               <BrokerAvatar name={lead.broker} brokers={brokers} />
-              <select
-                aria-label="Assigned broker"
-                className="field max-w-60"
-                value={lead.broker}
-                onChange={(e) => reassign(lead.id, e.target.value)}
-              >
-                {brokers.map((b) => (
-                  <option key={b}>{b}</option>
-                ))}
-              </select>
+              {can.reassign ? (
+                <select
+                  aria-label="Assigned broker"
+                  className="field max-w-60"
+                  value={lead.broker}
+                  onChange={(e) => reassign(lead.id, e.target.value)}
+                >
+                  {brokers.map((b) => (
+                    <option key={b}>{b}</option>
+                  ))}
+                </select>
+              ) : (
+                <span className="text-sm font-medium" title="Only a manager can reassign leads">
+                  {lead.broker}
+                </span>
+              )}
             </div>
           </Section>
 

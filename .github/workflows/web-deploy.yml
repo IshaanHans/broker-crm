@@ -44,17 +44,25 @@ jobs:
       - run: npx tsc -b
       - run: npm test
 
+      # The sign-in settings aren't secrets (every sign-in page shows them), so they are variables.
       - name: Build in API mode
         env:
           VITE_API_URL: ${{ vars.API_URL }}
+          VITE_ENTRA_AUTHORITY: ${{ vars.ENTRA_AUTHORITY }}
+          VITE_ENTRA_CLIENT_ID: ${{ vars.ENTRA_CLIENT_ID }}
+          VITE_ENTRA_API_SCOPE: ${{ vars.ENTRA_API_SCOPE }}
         run: |
           test -n "$VITE_API_URL" || { echo "The API_URL repo variable is not set."; exit 1; }
+          for v in VITE_ENTRA_AUTHORITY VITE_ENTRA_CLIENT_ID VITE_ENTRA_API_SCOPE; do
+            test -n "${!v}" || { echo "The ${v#VITE_} repo variable is not set: the API needs sign-in."; exit 1; }
+          done
           npx vite build --mode api --outDir dist-api
 
       # The bundle is public: make sure only the API address went in, never server code or secrets.
       - name: Check the bundle
         run: |
           grep -q "${{ vars.API_URL }}" dist-api/assets/*.js || { echo "API address missing from the bundle"; exit 1; }
+          grep -q "${{ vars.ENTRA_CLIENT_ID }}" dist-api/assets/*.js || { echo "Sign-in settings missing from the bundle"; exit 1; }
           if grep -rlE "localhost:3001|ANTHROPIC|sk-ant-|drizzle|rejectUnauthorized" dist-api; then echo "Unexpected content in the bundle"; exit 1; fi
 
       - uses: azure/login@v2

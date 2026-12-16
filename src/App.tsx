@@ -1,5 +1,9 @@
-import { useState } from 'react';
-import { StoreProvider, useStore } from './store';
+import { useEffect, useState } from 'react';
+import { API_URL, StoreProvider, useStore } from './store';
+import type { Auth } from './lib/auth';
+import { authConfigFromEnv } from './lib/authConfig';
+import { SignIn } from './views/SignIn';
+import { Users } from './views/Users';
 import { LeadActionsProvider } from './components/LeadActions';
 import { BrokerAvatar, Icon, PrivacyLink } from './components/ui';
 import { useRoute } from './lib/router';
@@ -15,6 +19,12 @@ const NAV = [
   { path: '/leads', label: 'Leads', icon: 'leads' },
   { path: '/brokers', label: 'Brokers', icon: 'brokers' },
 ];
+const USERS_NAV = { path: '/users', label: 'Users', icon: 'users' };
+
+const ROLE_LABEL = { manager: 'Manager', broker: 'Broker', visitor: 'Visitor' } as const;
+
+/** API builds with sign-in settings ask people to sign in; other builds open straight away. */
+const AUTH_CONFIG = API_URL ? authConfigFromEnv() : null;
 
 const THEMES: { value: ThemeChoice; label: string; icon: string; title: string }[] = [
   { value: 'light', label: 'Light', icon: 'sun', title: 'Light theme' },
@@ -23,8 +33,12 @@ const THEMES: { value: ThemeChoice; label: string; icon: string; title: string }
 ];
 
 export default function App() {
+  return AUTH_CONFIG ? <AuthGate /> : <AppWithData auth={null} />;
+}
+
+function AppWithData({ auth }: { auth: Auth | null }) {
   return (
-    <StoreProvider>
+    <StoreProvider auth={auth}>
       <LeadActionsProvider>
         <Shell />
       </LeadActionsProvider>
@@ -32,14 +46,41 @@ export default function App() {
   );
 }
 
+/** Finishes or starts sign-in before the app loads any data. */
+function AuthGate() {
+  const [auth, setAuth] = useState<Auth | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    // Loaded only when needed: the browser-only demo never downloads the sign-in library.
+    import('./lib/auth')
+      .then(({ startAuth }) => startAuth(AUTH_CONFIG!))
+      .then(setAuth, (e) => setError(e instanceof Error ? e.message : String(e)));
+  }, []);
+  if (error) return <SignIn error={error} onSignIn={() => window.location.reload()} />;
+  if (!auth) return <p className="py-24 text-center text-sm text-muted">Signing in…</p>;
+  if (!auth.account) return <SignIn onSignIn={auth.signIn} />;
+  return <AppWithData auth={auth} />;
+}
+
 function Shell() {
   const route = useRoute();
-  const { viewer, brokers, setViewer, reset, sync, reload, notice, dismissNotice } = useStore();
+  const { viewer, brokers, setViewer, reset, sync, reload, notice, dismissNotice, me, can, signOut } = useStore();
+  const nav = can.manageUsers ? [...NAV, USERS_NAV] : NAV;
   const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setTheme] = useTheme();
 
   const view =
-    route.path === '/pipeline' ? <Pipeline /> : route.path === '/leads' ? <Leads route={route} /> : route.path === '/brokers' ? <Brokers /> : <Dashboard />;
+    route.path === '/pipeline' ? (
+      <Pipeline />
+    ) : route.path === '/leads' ? (
+      <Leads route={route} />
+    ) : route.path === '/brokers' ? (
+      <Brokers />
+    ) : route.path === '/users' && can.manageUsers ? (
+      <Users />
+    ) : (
+      <Dashboard />
+    );
 
   return (
     <div className="flex min-h-full">
@@ -62,8 +103,8 @@ function Shell() {
         </div>
 
         <nav className="mt-2 flex-1 space-y-0.5 px-3">
-          {NAV.map((n) => {
-            const active = route.path === n.path || (n.path === '/' && !NAV.some((x) => x.path === route.path));
+          {nav.map((n) => {
+            const active = route.path === n.path || (n.path === '/' && !nav.some((x) => x.path === route.path));
             return (
               <a
                 key={n.path}
@@ -82,6 +123,23 @@ function Shell() {
         </nav>
 
         <div className="space-y-3 border-t border-white/10 p-4">
+          {me && (
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-white/8 px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium" title={me.displayName}>{me.displayName}</p>
+                <p className="text-[11px] text-white/60">
+                  {ROLE_LABEL[me.role]}
+                  {me.role === 'broker' && me.broker ? ` · ${me.broker}` : ''}
+                </p>
+              </div>
+              {signOut && (
+                <button className="shrink-0 rounded px-1.5 py-1 text-[11px] text-white/70 hover:bg-white/10 hover:text-white" onClick={() => void signOut()}>
+                  Sign out
+                </button>
+              )}
+            </div>
+          )}
+          {can.switchView && (
           <label className="block">
             <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-white/50">Viewing as</span>
             <select
@@ -95,6 +153,7 @@ function Shell() {
               ))}
             </select>
           </label>
+          )}
           <div>
             <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-white/50" id="theme-label">
               Theme
@@ -116,6 +175,7 @@ function Shell() {
               ))}
             </div>
           </div>
+          {can.reset && (
           <button
             className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-white/60 hover:bg-white/6 hover:text-white"
             onClick={() => {
@@ -127,6 +187,7 @@ function Shell() {
           >
             <Icon name="reset" className="size-3.5" /> Reset demo data
           </button>
+          )}
           <p className="px-2 text-[11px] text-white/40" title={sync.mode === 'api' ? 'Leads are saved on the API server' : 'Leads are saved in this browser only'}>
             {sync.mode === 'api' ? 'Connected to the API' : 'Saved in this browser'}
           </p>
@@ -155,9 +216,11 @@ function Shell() {
                 Showing only <strong>{viewer}</strong>&rsquo;s leads
               </span>
             </span>
-            <button className="whitespace-nowrap font-medium hover:underline" onClick={() => setViewer('all')}>
-              Back to management view
-            </button>
+            {can.switchView && (
+              <button className="whitespace-nowrap font-medium hover:underline" onClick={() => setViewer('all')}>
+                Back to management view
+              </button>
+            )}
           </div>
         )}
         <main className="flex-1 px-4 py-6 lg:px-8">
