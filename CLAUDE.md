@@ -11,6 +11,8 @@ React, the Claude API and Azure. **Keep all names, data and branding fictional o
 commits, the README, the UI and this file (e.g. `example.com` emails, "Example Insurance Brokers").
 
 - Repo: https://github.com/IshaanHans/broker-crm (public). Live demo: https://ishaanhans.github.io/broker-crm/
+- The README links the Azure site's default `azurestaticapps.net` address (the user's choice, 2026-12-17).
+  Replace it with `crm.<domain>` once the custom domain is set up. The API's address stays out of public files.
 - The live demo is **browser-only by design** (data in localStorage, rule-based summary, no AI, no
   accounts). The full app (API, Postgres, AI, sign-in) runs on Azure and is open to anyone who signs in.
 
