@@ -7,7 +7,7 @@ import type { User } from './users';
 import type { LeadFacts } from './ai/facts';
 import { leadFacts, scrub } from './ai/facts';
 import type { AiConfig } from './ai/service';
-import { checkEmail, type AiEmail } from './ai/email';
+import { checkEmail, fillEmail, type AiEmail } from './ai/email';
 import type { AiModel, ModelResult } from './ai/model';
 import type { PipelineQuery, QuestionInput } from './ai/questions';
 import { checkSummary, type AiSummary } from './ai/summary';
@@ -204,7 +204,7 @@ describe('checkSummary', () => {
 
 describe('ai.draftEmail', () => {
   it('fills in the real names only after the model has answered', async () => {
-    const lead = await firstLead('Quote Sent');
+    const lead = (await api().leads.list()).find((l) => l.status === 'Quote Sent' && l.entityType === 'Pty Ltd')!;
     const result = await api().ai.draftEmail({ id: lead.id });
     expect(result.status).toBe('ready');
     if (result.status !== 'ready') return;
@@ -216,6 +216,20 @@ describe('ai.draftEmail', () => {
 
     const payload = JSON.stringify(sent[0]);
     for (const secret of [lead.clientName, lead.contactName, lead.contactEmail, lead.broker]) expect(payload).not.toContain(secret);
+  });
+
+  it('writes "your business" instead of a sole trader\'s own name', async () => {
+    const lead = (await api().leads.list()).find((l) => l.status === 'Quote Sent' && l.entityType === 'Sole Trader')!;
+    expect(lead.clientName).toBe(lead.contactName); // a sole trader's business name is their own name
+    const result = await api().ai.draftEmail({ id: lead.id });
+    expect(result.status === 'ready' && result.email.body).toContain('following up on the quote for your business');
+    expect(result.status === 'ready' && result.email.body).not.toContain(lead.clientName);
+  });
+
+  it('capitalises "your business" at the start of a sentence', () => {
+    const soleTrader = { entityType: 'Sole Trader', clientName: 'Liam Gupta', contactName: 'Liam Gupta', broker: 'Chloe Tan' } as Lead;
+    const out = fillEmail({ subject: '{{businessName}}: your quote', body: 'Hi {{firstName}}. {{businessName}} is covered.\n{{businessName}} and more, for {{businessName}}.' }, soleTrader);
+    expect(out).toEqual({ subject: 'Your business: your quote', body: 'Hi Liam. Your business is covered.\nYour business and more, for your business.' });
   });
 
   it('names the brokerage from the server settings', async () => {

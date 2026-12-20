@@ -19,7 +19,7 @@ The full version, with the API, Postgres and the AI features, runs on Azure behi
 - **AI:** Claude API (Claude Haiku 5.5) through the Anthropic TypeScript SDK, server-side only
 - **Hosting:** Azure Container Apps (API), Azure Static Web Apps (frontend), GitHub Pages (public demo)
 - **CI/CD:** GitHub Actions, with OIDC sign-in to Azure and container images on GitHub's registry
-- **Testing:** Vitest (158 tests)
+- **Testing:** Vitest (160 tests)
 
 ## Highlights
 
@@ -27,7 +27,7 @@ The full version, with the API, Postgres and the AI features, runs on Azure behi
 - **Sign-in and roles enforced on the server.** Every API call carries an Entra access token whose signature, issuer, audience, expiry and scope are checked. Brokers can only reach their own leads (another broker's lead is simply "not found"), only managers can import, reset, reassign or change roles, and every rule is tested on every route.
 - **End-to-end types.** The browser's API client is typed from the server's tRPC router, so a changed procedure or input is a compile error, not a runtime bug. Every input is validated with Zod.
 - **One set of business rules.** Browser and server change leads through the same `shared/leadOps.ts`. The server is the authority, rows are locked in a transaction, and Postgres check constraints enforce key rules again.
-- **158 tests** cover the metrics, CSV and Excel import, sign-in and role checks (with real signed test tokens), the API (against real in-memory Postgres and over real HTTP) and the AI features (with a fake model, so tests cost nothing).
+- **160 tests** cover the metrics, CSV and Excel import, sign-in and role checks (with real signed test tokens), the API (against real in-memory Postgres and over real HTTP) and the AI features (with a fake model, so tests cost nothing).
 - **Secure CI/CD.** GitHub Actions signs in to Azure with OIDC as a managed identity that can change only the frontend site, so no Azure password or key is stored in GitHub. The API image contains no secrets; the Claude API key is an encrypted Container Apps secret.
 - **Cost controls.** The API scales to zero, hosting and sign-in run on free tiers, and a budget alert watches the subscription. Each person has a daily AI allowance by role, under an overall daily cap, both taken in one Postgres transaction. AI calls use low effort with token and time limits, and summaries and pipeline questions are cached so repeats are free.
 
@@ -167,7 +167,7 @@ It aims for a realistic book of business: about a quarter signed and a quarter l
 ```bash
 npm install
 npm run dev          # the app in browser-only mode: http://localhost:5173
-npm test             # all 158 tests
+npm test             # all 160 tests
 npm run build        # production build in dist/
 ```
 
@@ -242,7 +242,7 @@ I built this with Claude as my coding partner, first in the Claude app and then 
 
 **How I worked**
 - **One change at a time, with clear requirements.** For example, the client summary came with its revenue bands, cover rules, flag examples, the label it had to carry, and the tests it needed.
-- **Tests and build before every commit.** There are 158 tests: the metrics, the client summary, the sample data, CSV and Excel import, saved data, sign-in and every role on every route (with real signed test tokens: expired, forged, wrong audience, wrong scope), the nightly reset (once a day even with requests at once; accounts and AI usage kept), the API, which is tested against a real in-memory Postgres and over real HTTP with the browser's own client, and the AI summary, email draft and pipeline questions, tested with a fake model so the tests cost nothing. One of them checks that no name, email, phone number or address reaches the model, even from a note.
+- **Tests and build before every commit.** There are 160 tests: the metrics, the client summary, the sample data, CSV and Excel import, saved data, sign-in and every role on every route (with real signed test tokens: expired, forged, wrong audience, wrong scope), the nightly reset (once a day even with requests at once; accounts and AI usage kept), the API, which is tested against a real in-memory Postgres and over real HTTP with the browser's own client, and the AI summary, email draft and pipeline questions, tested with a fake model so the tests cost nothing. One of them checks that no name, email, phone number or address reaches the model, even from a note.
 - **Reviewing the diff, then a commit per change.** The git history shows each feature and fix separately.
 - **Checking in a real browser, not just in code.** I took screenshots of the running app at desktop and phone width (390px), in light and dark mode, with headless Chrome, checked every page for content running off the screen, and drove the app against the API, including a change refused by the server and the API being down.
 - **Checking costs before spending.** Every Azure service was priced before it was created, and real AI calls were counted and approved before they ran.

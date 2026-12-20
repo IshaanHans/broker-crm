@@ -19,7 +19,9 @@ export const DEFAULT_BROKERAGE_NAME = 'Example Insurance Brokers';
 /** The only placeholders a draft may use, and where each value comes from. */
 export const PLACEHOLDERS = {
   firstName: (lead: Lead) => lead.contactName.trim().split(/\s+/)[0] || 'there',
-  businessName: (lead: Lead) => lead.clientName,
+  // A sole trader's "business name" is their own name, so "the quote for Liam Gupta" sent to Liam reads
+  // oddly; the prompt asks for "your business" instead, and this is the safety net if the model forgets.
+  businessName: (lead: Lead) => (lead.entityType === 'Sole Trader' ? 'your business' : lead.clientName),
   brokerName: (lead: Lead) => lead.broker,
   brokerageName: (_lead: Lead, brokerageName: string) => brokerageName,
 } as const;
@@ -40,7 +42,8 @@ You get one lead as JSON. Write an email from the broker to the client contact t
 
 Placeholders - names are deliberately withheld, so use exactly these:
 - {{firstName}} in the greeting, e.g. "Hi {{firstName}},"
-- {{businessName}} if you refer to the client's business by name
+- {{businessName}} if you refer to the client's business by name. Not for a sole trader
+  (entityType "Sole Trader"): their business name is their own name, so write "your business".
 - {{brokerName}} in the sign-off
 - {{brokerageName}} for the brokerage, e.g. "I'm {{brokerName}} from {{brokerageName}}", and
   after the broker's name in the sign-off
@@ -72,6 +75,11 @@ export function checkEmail(out: AiEmail, facts: LeadFacts): string[] {
 
 /** Puts the real names in. Runs only after the draft has passed its checks. */
 export function fillEmail(out: AiEmail, lead: Lead, brokerageName: string = DEFAULT_BROKERAGE_NAME): AiEmail {
-  const fill = (s: string) => s.replace(/\{\{(\w+)\}\}/g, (_, key: keyof typeof PLACEHOLDERS) => PLACEHOLDERS[key](lead, brokerageName));
+  const fill = (s: string) =>
+    s.replace(/\{\{(\w+)\}\}/g, (_, key: keyof typeof PLACEHOLDERS, at: number) => {
+      const value = PLACEHOLDERS[key](lead, brokerageName);
+      // "your business" at the start of a sentence or line needs a capital.
+      return /(^|[.!?]\s+|\n\s*)$/.test(s.slice(0, at)) ? value.charAt(0).toUpperCase() + value.slice(1) : value;
+    });
   return { subject: fill(out.subject), body: fill(out.body) };
 }
