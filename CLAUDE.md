@@ -340,7 +340,7 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
 - **Deploying the API:** the image workflow only publishes; it doesn't deploy. Azure reused a cached
   `:latest`, so always pin the commit's tag:
   `az containerapp update -n broker-crm-api -g broker-crm --image ghcr.io/ishaanhans/broker-crm-api:sha-<full commit sha>`.
-  Running on 2026-12-17: `sha-6662689…`, with `SECRET_VERSION=5` and `DEMO_DAILY_RESET=true`. Deploy only commits that change
+  Running on 2026-12-21: `sha-becff82…`, with `SECRET_VERSION=5` and `DEMO_DAILY_RESET=true`. Deploy only commits that change
   server code; the image is rebuilt when package files change too, with the same server code.
 - Always check that the selected subscription is Azure for Students before creating anything; the
   user's login can also see another subscription that must not be used.
