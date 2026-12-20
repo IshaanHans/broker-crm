@@ -8,7 +8,7 @@ A lead-tracking and broker-performance CRM for Australian insurance brokerages. 
 
 The full version, with the API, Postgres and the AI features, runs on Azure behind Microsoft Entra sign-in. Anyone can create an account and explore it as a visitor; managers and brokers get their own access, enforced by the server. The first visit after a quiet spell can take a minute or two while the API starts up.
 
-<!-- Demo GIF goes here: ![Broker CRM demo](docs/demo.gif) -->
+![Broker CRM demo: the dashboard, an AI answer about the pipeline, dragging a lead to Quote Sent, an AI client summary, and dark mode](docs/demo.gif)
 
 ## Tech stack
 
