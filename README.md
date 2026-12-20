@@ -2,7 +2,7 @@
 
 A lead-tracking and broker-performance CRM for Australian insurance brokerages. Managers see pipeline health, premium written and how each broker is tracking; brokers see their own leads and follow-ups. It runs on a typed Node.js API with Postgres, adds AI features built on the Claude API whose answers are checked before they are shown, and is deployed to Azure with GitHub Actions.
 
-**Full app on Azure:** https://zealous-sea-00ed54700.3.azurestaticapps.net/ (sign up with an email one-time code; AI features included, 5 AI requests a day as a visitor; fictional data, reset nightly)
+**Full app on Azure:** https://crm.ishaanhans.dev/ (sign up with an email one-time code; AI features included, 5 AI requests a day as a visitor; fictional data, reset nightly)
 
 **Quick demo:** https://ishaanhans.github.io/broker-crm/ (browser-only, 120 fictional sample leads, no sign-up, no AI)
 
@@ -198,7 +198,7 @@ Three GitHub Actions workflows run on pushes to `main`:
 - **`api-image.yml`** runs when server code changes. It type-checks and tests, builds the `Dockerfile`, starts the image and checks that it answers `/health` and refuses a request without a token, then publishes it to GitHub Container Registry tagged with the commit. The image runs plain JavaScript bundled by esbuild (`npm run build:server`), has only production packages, runs as a non-root user and contains no secrets.
 - **`web-deploy.yml`** runs when the app changes. It tests, builds the app in API mode with the sign-in settings from repository variables, checks that no server code or secrets ended up in the bundle, then deploys to Azure Static Web Apps. It signs in to Azure with OIDC as a managed identity that can change only that site, so GitHub stores no Azure password or key.
 
-On Azure, the API runs on Container Apps (Consumption plan, scaling to zero) using an image pinned to a commit's `sha-` tag, so what runs is exactly what was tested. Every request except the health check needs a valid sign-in token, and CORS allows only the Static Web Apps site. The Claude API key and the database URL are encrypted Container Apps secrets, never in code, the image or CI. Data is on Neon serverless Postgres in Sydney; local development uses a separate Neon `dev` branch, so testing on a laptop never touches the live data.
+On Azure, the API runs on Container Apps (Consumption plan, scaling to zero) using an image pinned to a commit's `sha-` tag, so what runs is exactly what was tested. The frontend is served at `crm.ishaanhans.dev`, a custom domain on Static Web Apps with a free, automatically renewed HTTPS certificate. Every request except the health check needs a valid sign-in token, and CORS allows only the app's own site. The Claude API key and the database URL are encrypted Container Apps secrets, never in code, the image or CI. Data is on Neon serverless Postgres in Sydney; local development uses a separate Neon `dev` branch, so testing on a laptop never touches the live data.
 
 ## Project structure
 

@@ -11,8 +11,8 @@ React, the Claude API and Azure. **Keep all names, data and branding fictional o
 commits, the README, the UI and this file (e.g. `example.com` emails, "Example Insurance Brokers").
 
 - Repo: https://github.com/IshaanHans/broker-crm (public). Live demo: https://ishaanhans.github.io/broker-crm/
-- The README links the Azure site's default `azurestaticapps.net` address (the user's choice, 2026-12-17).
-  Replace it with `crm.<domain>` once the custom domain is set up. The API's address stays out of public files.
+- Full app: https://crm.ishaanhans.dev/ (linked in the README). The Static Web App's default
+  `azurestaticapps.net` address still works too. The API's address stays out of public files.
 - The live demo is **browser-only by design** (data in localStorage, rule-based summary, no AI, no
   accounts). The full app (API, Postgres, AI, sign-in) runs on Azure and is open to anyone who signs in.
 
@@ -271,7 +271,8 @@ Prices checked 2026-12-16 (Azure retail price API, Australia East, USD):
     An environment variable overrides `.env.api`.
   - **Deployed by hand** with `npx @azure/static-web-apps-cli@2 deploy <dir> --env production`.
     `SWA_CLI_DEPLOYMENT_TOKEN` comes from `az staticwebapp secrets list` and is never printed or saved.
-  - The API's `ALLOWED_ORIGINS` is set to the SWA URL (CORS checked: other origins get no header).
+  - The API's `ALLOWED_ORIGINS` is the SWA's default URL and `https://crm.ishaanhans.dev`, comma-separated
+    (CORS checked: other origins get no header).
   - Checked in headless Chrome: 120 leads from the API, "Connected to the API".
   - The site is public; the API behind it needs sign-in.
 - **AI online, 2026-12-16:** the key is the Container Apps secret `anthropic-api-key`. The app's
@@ -375,7 +376,7 @@ which is fine for one replica; set max replicas to 1, or run migrations as a dep
   tenant (Graph). That makes it the CLI default: `az account set --subscription "Azure for Students"`
   before any Azure resource work, and check the quotaId as always.
 - **Apps:** "Broker CRM API" (scope `access_as_user`, v2 tokens, identifier `api://<id>`) and "Broker CRM
-  Web" (SPA, PKCE, no secret; redirects: the SWA URL and `http://localhost:5173/`). Admin consent
+  Web" (SPA, PKCE, no secret; redirects: `https://crm.ishaanhans.dev/`, the SWA default URL and `http://localhost:5173/`). Admin consent
   granted. User flow "Broker CRM sign-up and sign-in": email one-time code, collects display name.
   Created with Graph from a scratchpad script; Python here needs `cafile='/etc/ssl/cert.pem'`.
 - **Gotcha:** the tenant's admin addresses (the university account and the guest admin) can't sign in to the
@@ -421,6 +422,22 @@ visitor limits and the 5-a-day AI allowance work.
 - The first deploy with it on resets production straight away (no row for today yet).
 - Tests: `server/demoReset.test.ts`. A local browser check needs a copy of `dist-server/` run from a
   scratch folder (no `.env` there), or the reset would wipe the dev branch or `server/.data`.
+
+## Custom domain (2026-12-21)
+
+- `ishaanhans.dev`, registered by the user at **Name.com** (GitHub Student Pack: free first year,
+  then AU$36.64 a year; review before it renews in Dec 2027). DNS stays at Name.com.
+- `crm.ishaanhans.dev`: a CNAME at Name.com to the SWA's default hostname. Added to `broker-crm-web`
+  with `az staticwebapp hostname set --validation-method cname-delegation` (Free tier: up to 2 custom
+  domains). Azure issues and renews the certificate (DigiCert/GeoTrust); nothing to buy.
+- To add another address, all three must change, or sign-in or the API calls fail on it:
+  1. the SWA custom domain (DNS record first);
+  2. a redirect URI on "Broker CRM Web" (Graph PATCH of `spa.redirectUris`, keeping the others);
+  3. the API's `ALLOWED_ORIGINS`.
+- Graph changes to the tenant need an MFA sign-in with the Graph scope:
+  `az login --tenant brokercrmdemo.onmicrosoft.com --allow-no-subscriptions --scope https://graph.microsoft.com//.default`
+  (a plain login gave AADSTS50076). Then `az account set --subscription "Azure for Students"`.
+- Tested 2026-12-21: sign-in and leads on `crm.ishaanhans.dev`; the old address still works.
 
 ## When Azure for Students ends
 
