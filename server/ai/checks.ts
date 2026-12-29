@@ -4,6 +4,14 @@
  */
 import type { LeadFacts } from './facts';
 
+/**
+ * Whether the words around a day count make it the time overdue: "17 days overdue", "17 days past
+ * the limit" or "overdue by 17 days". For a 31-day-old quote with a 14-day limit those are right,
+ * but "sent 17 days ago" is not.
+ */
+const saysOverdue = (before: string, after: string) =>
+  /^\s+(overdue|past|over|beyond|late)\b/i.test(after) || /\b(overdue|late|past|over|exceed(s|ed|ing)?)\b[^.!?\n]*\bby\s+$/i.test(before);
+
 /** Every dollar amount, day count and staff count in the text must match the lead's data. */
 export function checkFigures(text: string, facts: LeadFacts): string[] {
   const problems: string[] = [];
@@ -18,7 +26,10 @@ export function checkFigures(text: string, facts: LeadFacts): string[] {
 
   const days = [facts.daysInStage, facts.daysSinceCreated, facts.followUpLimitDays].filter((v): v is number => v != null);
   for (const m of text.matchAll(/\b(\d+)[\s-]*days?\b/gi)) {
-    if (!days.some((d) => Math.abs(Number(m[1]) - d) <= 1)) problems.push(`"${m[0]}" doesn't match the lead's dates`);
+    const n = Number(m[1]);
+    if (days.some((d) => Math.abs(n - d) <= 1)) continue;
+    if (n === facts.daysOverdue && saysOverdue(text.slice(0, m.index), text.slice(m.index + m[0].length))) continue;
+    problems.push(`"${m[0]}" doesn't match the lead's dates`);
   }
 
   for (const m of text.matchAll(/\b(\d+)\s+(staff|employees?|people)\b/gi)) {

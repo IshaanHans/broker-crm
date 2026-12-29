@@ -106,7 +106,7 @@ npm run dev          # browser-only app, http://localhost:5173 (like the live de
 npm run dev:all      # API (3001) + app in API mode (5173) together; Ctrl+C stops both
 npm run dev:server   # API only (tsx watch); data in server/.data (PGlite, git-ignored)
 npm run dev:api      # app in API mode only (--strictPort: CORS allows only port 5173)
-npm test             # Vitest, 162 tests; server tests use in-memory PGlite and a fake AI model
+npm test             # Vitest, 171 tests; server tests use in-memory PGlite and a fake AI model
 npx tsc -b           # type-check everything
 npm run build        # tsc -b && vite build -> dist/ (browser-only build, deployed to Pages)
 npm run db:generate  # after editing server/db/schema.ts; rename the migration to something readable
@@ -163,7 +163,8 @@ pulls checked 2026-12-16), so Container Apps can pull it without credentials. It
 - Every answer is checked before it is shown, and failures fall back gracefully.
   1. **Client summary:**
      - Summary, next step and flags.
-     - Amounts, days and staff counts must match the lead's own data.
+     - Amounts, days and staff counts must match the lead's own data. The days overdue
+       (`daysOverdue`) pass only when worded as lateness, and are never sent for emails.
      - Saved in `ai_summaries`.
      - `PROMPT_VERSION` in summary.ts: bump it when the prompt changes.
   2. **Follow-up email draft:**

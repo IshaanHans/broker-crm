@@ -50,8 +50,8 @@ leaves, in [server/ai/facts.ts](server/ai/facts.ts).
 
 | AI feature | Sent to Claude | Never sent |
 |---|---|---|
-| Client summary | Industry, entity type, state, staff count, revenue, stage, days in stage, insurance type, premium, Lost reason, typical covers for the industry, and the 10 most recent broker notes after scrubbing | Client and contact names, emails, phone numbers, street address |
-| Follow-up email draft | The same facts. The model writes `{{firstName}}`, `{{businessName}}`, `{{brokerName}}` and `{{brokerageName}}`, and the server fills them in after checking the draft | As above |
+| Client summary | Industry, entity type, state, staff count, revenue, stage, days in stage, days overdue for follow-up, insurance type, premium, Lost reason, typical covers for the industry, and the 10 most recent broker notes after scrubbing | Client and contact names, emails, phone numbers, street address |
+| Follow-up email draft | The same facts, except days overdue. The model writes `{{firstName}}`, `{{businessName}}`, `{{brokerName}}` and `{{brokerageName}}`, and the server fills them in after checking the draft | As above |
 | Ask about the pipeline | Only the question typed and the list of allowed filter values (stages, brokers, states, industries) | Any lead data. Claude turns the question into a query, and the server works out the figures itself |
 
 **Scrubbing notes:** before a note is sent, the lead's client name, contact name (in full and each

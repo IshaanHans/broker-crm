@@ -7,7 +7,7 @@ import { checkFigures } from './checks';
 import type { LeadFacts } from './facts';
 
 /** Bump when the prompt or schema changes, so cached summaries from the old prompt are replaced. */
-export const PROMPT_VERSION = 2;
+export const PROMPT_VERSION = 3;
 
 export const aiSummarySchema = z.object({
   summary: z.string().describe('Two sentences: what kind of business the client is, then where the lead stands.'),
@@ -26,7 +26,8 @@ You get one lead as JSON. Write:
 - summary: two sentences. First, what kind of business the client is (size, industry, location).
   Second, where the lead stands (stage, how long it has been there, any cover and premium).
 - nextStep: one concrete action for the broker, suited to the stage. If the lead is overdue
-  for follow-up, say so. For a lost lead, say whether a check-in before renewal makes sense.
+  for follow-up, say so (daysOverdue is how many days past the limit it is). For a lost lead,
+  say whether a check-in before renewal makes sense.
 - flags: up to three short flags, e.g. a high-value prospect, a cross-sell gap for a signed
   client, a quote at risk. Use "warning" only for something that needs action soon.
 
@@ -47,5 +48,5 @@ export function checkSummary(out: AiSummary, facts: LeadFacts): string[] {
   if (out.nextStep.length > LIMITS.nextStep) problems.push('next step is too long');
   if (out.flags.length > LIMITS.flags) problems.push('too many flags');
   if (out.flags.some((f) => f.text.length > LIMITS.flag)) problems.push('a flag is too long');
-  return [...problems, ...checkFigures([out.summary, out.nextStep, ...out.flags.map((f) => f.text)].join(' '), facts)];
+  return [...problems, ...checkFigures([out.summary, out.nextStep, ...out.flags.map((f) => f.text)].join('\n'), facts)];
 }

@@ -26,6 +26,8 @@ export interface LeadFacts {
   /** Open leads only: how long this stage can go without a follow-up. */
   followUpLimitDays: number | null;
   overdue: boolean;
+  /** Days past the follow-up limit; null when the lead isn't overdue. */
+  daysOverdue: number | null;
   insuranceType: string | null;
   premium: number | null;
   premiumText: string | null;
@@ -69,6 +71,7 @@ export function leadFacts(lead: Lead, today: Date): LeadFacts {
   const daysInStage = daysBetween(lead.statusChangedDate, today);
   const open = isOpenStage(lead.status);
   const limit = open ? STALE_AFTER_DAYS[lead.status as keyof typeof STALE_AFTER_DAYS] : null;
+  const overdue = limit != null && daysInStage > limit;
   const quoted = lead.status === 'Quote Sent' || lead.lostFrom === 'Quote Sent';
   return {
     industry: lead.industry,
@@ -82,7 +85,8 @@ export function leadFacts(lead: Lead, today: Date): LeadFacts {
     daysInStage,
     daysSinceCreated: daysBetween(lead.createdDate, today),
     followUpLimitDays: limit,
-    overdue: limit != null && daysInStage > limit,
+    overdue,
+    daysOverdue: overdue ? daysInStage - limit : null,
     insuranceType: lead.insuranceType,
     premium: lead.premium,
     premiumText: lead.premium == null ? null : money(lead.premium),

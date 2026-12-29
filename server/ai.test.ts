@@ -173,8 +173,10 @@ describe('what is sent to the model', () => {
       statusChangedDate: '2027-02-01', signedDate: null, insuranceType: 'Public & Products Liability', premium: 6300,
     };
     expect(leadFacts(lead, today)).toMatchObject({
-      revenueBand: 'Medium', daysInStage: 28, daysSinceCreated: 50, followUpLimitDays: 14, overdue: true, premiumKind: 'quoted',
+      revenueBand: 'Medium', daysInStage: 28, daysSinceCreated: 50, followUpLimitDays: 14, overdue: true, daysOverdue: 14, premiumKind: 'quoted',
     });
+    expect(leadFacts({ ...lead, statusChangedDate: '2027-02-15' }, today)).toMatchObject({ daysInStage: 14, overdue: false, daysOverdue: null });
+    expect(leadFacts({ ...lead, status: 'Signed', signedDate: '2027-02-01' }, today)).toMatchObject({ followUpLimitDays: null, daysOverdue: null });
   });
 
   it('leaves ordinary text in notes alone', () => {
@@ -199,6 +201,32 @@ describe('checkSummary', () => {
       `"40 days" doesn't match the lead's dates`,
       `"30 staff" doesn't match the staff count`,
     ]);
+  });
+
+  describe('days overdue', () => {
+    const late = { ...facts, daysInStage: 31, daysOverdue: 17 } as LeadFacts;
+
+    it.each([
+      'The quote is 17 days overdue for follow-up.',
+      'At 31 days it is 17 days past the 14-day limit.',
+      'Follow-up is overdue by 17 days.',
+      'It has exceeded the 14-day limit by 17 days.',
+    ])('accepts %j', (text) => {
+      expect(checkSummary(answer(text), late)).toEqual([]);
+      expect(checkSummary({ ...answer('A quote.'), flags: [{ tone: 'warning', text }] }, late)).toEqual([]);
+    });
+
+    it.each([
+      ['The quote was sent 17 days ago and is overdue.', '17 days'],
+      ['It has sat at Quote Sent for 17 days.', '17 days'],
+      ['The quote is 18 days overdue.', '18 days'],
+    ])('rejects %j', (text, figure) => {
+      expect(checkSummary(answer(text), late)).toEqual([`"${figure}" doesn't match the lead's dates`]);
+    });
+
+    it('rejects it when the lead is not overdue', () => {
+      expect(checkSummary(answer('The quote is 17 days overdue.'), { ...facts, daysInStage: 5, daysOverdue: null })).toHaveLength(1);
+    });
   });
 });
 
@@ -259,6 +287,14 @@ describe('ai.draftEmail', () => {
     });
     emailReply = () => ({ kind: 'refused' });
     expect(await api().ai.draftEmail({ id: lead.id })).toMatchObject({ status: 'unavailable', reason: 'refused' });
+  });
+
+  it('never tells the client how overdue the follow-up is', async () => {
+    const lead = (await api().leads.list()).find((l) => l.status === 'Quote Sent' && (leadFacts(l, today).daysOverdue ?? 0) > 16)!;
+    const { daysOverdue } = leadFacts(lead, today);
+    emailReply = () => ({ kind: 'ok', output: { subject: 'Your quote', body: `Hi {{firstName}}, my follow-up is ${daysOverdue} days overdue. {{brokerName}}` } });
+    expect(await api().ai.draftEmail({ id: lead.id })).toMatchObject({ status: 'unavailable', reason: 'failed' });
+    expect(sent[0].daysOverdue).toBeNull();
   });
 
   it('is off without an API key', async () => {

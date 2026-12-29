@@ -173,7 +173,8 @@ export async function aiSummaryFor(db: Db, ai: AiConfig, user: User, lead: Lead,
 export async function draftEmailFor(db: Db, ai: AiConfig, user: User, lead: Lead, now: Date): Promise<AiEmailResult> {
   const model = ai.model;
   if (!model) return turnedOff('email drafts');
-  const facts: LeadFacts = leadFacts(lead, now);
+  // How overdue the broker is on a follow-up is no business of the client's, so the email never gets it.
+  const facts: LeadFacts = { ...leadFacts(lead, now), daysOverdue: null };
   const run = await runModel(db, { ...ai, model }, user, now, { name: 'email draft', about: lead.id }, () => model.email(facts), (out) => checkEmail(out, facts));
   if (!run.ok) return run.result;
   return { status: 'ready', email: fillEmail(run.output, lead, ai.brokerageName), model: model.id };
