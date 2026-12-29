@@ -13,8 +13,12 @@ export function toISODate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+/**
+ * Whole calendar days from one date to another, never negative. The time of day in `to` is ignored,
+ * so the count is the same all day; rounding only absorbs the hour gained or lost to daylight saving.
+ */
 export function daysBetween(from: string, to: Date | string): number {
-  const end = typeof to === 'string' ? parseDate(to) : to;
+  const end = parseDate(typeof to === 'string' ? to : toISODate(to));
   return Math.max(0, Math.round((end.getTime() - parseDate(from).getTime()) / DAY));
 }
 

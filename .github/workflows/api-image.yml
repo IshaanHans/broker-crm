@@ -82,6 +82,8 @@ jobs:
               echo
               status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/leads.list)
               docker logs api
+              tz=$(docker exec api node -p 'new Date(2026, 0, 1).getTimezoneOffset()')
+              [ "$tz" = -660 ] || { echo "Expected Sydney time (-660) in the container, got $tz"; exit 1; }
               [ "$status" = 401 ] || { echo "Expected 401 from leads.list without a token, got $status"; exit 1; }
               exit 0
             fi

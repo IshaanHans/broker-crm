@@ -11,7 +11,7 @@ import { replaceLeads } from './leads';
 
 const SYDNEY_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit' });
 
-/** The date in Sydney as YYYY-MM-DD (the server's own clock is UTC on Azure). */
+/** The date in Sydney as YYYY-MM-DD (whatever time zone the server runs in). */
 export function sydneyDay(now: Date): string {
   return SYDNEY_DAY.format(now);
 }

@@ -19,7 +19,8 @@ RUN npm run build:server
 # 2. Run it with production packages only.
 FROM node:22-alpine
 WORKDIR /app
-ENV NODE_ENV=production PORT=8080
+# Sydney time, so "today" on the server is the brokerage's day (hosts run on UTC, 10-11 hours behind).
+ENV NODE_ENV=production PORT=8080 TZ=Australia/Sydney
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 # Owned by the unprivileged user, so PGlite can create dist-server/.data when there is no DATABASE_URL.

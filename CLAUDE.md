@@ -106,7 +106,7 @@ npm run dev          # browser-only app, http://localhost:5173 (like the live de
 npm run dev:all      # API (3001) + app in API mode (5173) together; Ctrl+C stops both
 npm run dev:server   # API only (tsx watch); data in server/.data (PGlite, git-ignored)
 npm run dev:api      # app in API mode only (--strictPort: CORS allows only port 5173)
-npm test             # Vitest, 160 tests; server tests use in-memory PGlite and a fake AI model
+npm test             # Vitest, 162 tests; server tests use in-memory PGlite and a fake AI model
 npx tsc -b           # type-check everything
 npm run build        # tsc -b && vite build -> dist/ (browser-only build, deployed to Pages)
 npm run db:generate  # after editing server/db/schema.ts; rename the migration to something readable
@@ -185,8 +185,10 @@ pulls checked 2026-12-16), so Container Apps can pull it without credentials. It
   file saved by Excel itself. The user has Excel and was asked to try one.
 - Visitors share one dataset, so one visitor sees another's changes until the nightly reset (or a
   manager's Reset demo data).
-- AI daily limits roll over at midnight UTC (11 am Sydney in summer); the demo reset uses Sydney's
-  day. Aligning them is a one-line change (`toISODate` in `server/ai/service.ts` → `sydneyDay`).
+- The API image sets `TZ=Australia/Sydney` (Dockerfile; CI checks it), so the server's "today" is the
+  Sydney day: days in stage, stage-change dates, the nightly sample, "this month" questions and the AI
+  daily limits. Outside the image the API uses the computer's own time zone. `daysBetween` counts
+  calendar days and ignores the time of day.
 - No self-service account deletion; the owner deletes accounts by hand (PRIVACY.md says so).
 - `userFor` upserts the user on every request (one extra query). Fine at this size.
 - `dev:all` can't stop the app if the API crashes after it has started (tsx watch stays alive). The
@@ -412,7 +414,7 @@ visitor limits and the 5-a-day AI allowance work.
 
 - `server/demoReset.ts`, on when `DEMO_DAILY_RESET=true`. The API scales to zero, so nothing runs at
   midnight: the `signedIn` middleware calls it, and the first signed-in request of each **Sydney**
-  day (`Intl`, `Australia/Sydney`; the container's clock is UTC) restores a fresh sample dated from
+  day (`Intl`, `Australia/Sydney`, whatever the container's clock) restores a fresh sample dated from
   today before answering. `/health` and signed-out requests never trigger it.
 - Table `demo_resets` (day primary key): inserting today's row (on conflict do nothing) and replacing
   the leads happen in one transaction, so concurrent requests reset once and a failed reset retries.
