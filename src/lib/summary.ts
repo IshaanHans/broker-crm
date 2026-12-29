@@ -2,7 +2,7 @@
  * Rule-based client summary for the lead drawer.
  *
  * Everything here is derived from the lead's own fields with fixed rules: there are no API
- * calls. In production this would be generated server-side with the Claude API (see README).
+ * calls. The live app can also write one on the server with the Claude API (server/ai/summary.ts).
  */
 import { isOpenStage, type Lead } from '../types';
 import { typicalCovers, type Cover } from '../../shared/industries';

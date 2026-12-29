@@ -341,7 +341,16 @@ function ClientSummaryCard({ lead, summary }: { lead: Lead; summary: ClientSumma
           <>
             <p>
               Generated from lead data with rules.
-              {!ai.enabled && ' In production this would use the Claude API.'}
+              {!ai.enabled && (
+                <>
+                  {' '}
+                  The{' '}
+                  <a href="https://crm.ishaanhans.dev" target="_blank" rel="noreferrer" className="font-medium text-brand hover:underline">
+                    live app
+                  </a>{' '}
+                  uses the Claude API here.
+                </>
+              )}
             </p>
             {ai.enabled && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
