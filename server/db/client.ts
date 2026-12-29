@@ -1,7 +1,7 @@
 /**
  * Opens the database and brings its tables up to date.
  *
- * - DATABASE_URL set: a real Postgres server (Azure Database for PostgreSQL in production).
+ * - DATABASE_URL set: a real Postgres server (Neon in production).
  *   The connection uses TLS with certificate checks unless `ssl` is false (see postgresPoolConfig).
  * - Otherwise: PGlite, Postgres compiled to WebAssembly, running inside this Node process.
  *   It keeps its files in `dataDir`, or in memory when there is none (tests). No install needed.
