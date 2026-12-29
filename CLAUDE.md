@@ -127,7 +127,8 @@ certificate checked; `false` for a local Postgres without TLS; `sslmode`/`ssl` i
 resets the local database to the sample leads. CI (`.github/workflows/deploy.yml`, Node 22) runs
 `npm ci`, tests and build, then deploys `dist/` to GitHub Pages on every push to `main`.
 `.github/workflows/web-deploy.yml` deploys the API-mode app to Azure Static Web Apps (see Phase 3).
-`.github/workflows/api-image.yml` runs when server-side files change, and on manual runs:
+`.github/workflows/api-image.yml` runs when server-side files change (including
+`src/lib/` and `src/types.ts`, which the server shares), and on manual runs:
 - tsc and the tests;
 - builds the Dockerfile, starts the image (with placeholder Entra settings) and checks `/health` and
   that `leads.list` without a token gets 401;
